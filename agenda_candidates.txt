@@ -1,0 +1,150 @@
+URL: https://accounts.magister.net/.well-known/openid-configuration
+Shape: Dict (keys: ['issuer', 'jwks_uri', 'authorization_endpoint', 'token_endpoint', 'userinfo_endpoint', 'end_session_endpoint', 'check_session_iframe', 'revocation_endpoint', 'backchannel_authentication_endpoint', 'frontchannel_logout_supported', 'frontchannel_logout_session_supported', 'backchannel_logout_supported', 'backchannel_logout_session_supported', 'scopes_supported', 'claims_supported', 'grant_types_supported', 'response_types_supported', 'response_modes_supported', 'token_endpoint_auth_methods_supported', 'token_endpoint_auth_signing_alg_values_supported', 'id_token_signing_alg_values_supported', 'subject_types_supported', 'code_challenge_methods_supported', 'request_parameter_supported', 'request_object_signing_alg_values_supported', 'prompt_values_supported', 'authorization_response_iss_parameter_supported', 'backchannel_token_delivery_modes_supported', 'backchannel_user_code_parameter_supported', 'dpop_signing_alg_values_supported', 'tenants_endpoint'])
+
+URL: https://accounts.magister.net/.well-known/openid-configuration/jwks
+Shape: Dict (keys: ['keys'])
+
+URL: https://accounts.magister.net/connect/userinfo
+Shape: Dict (keys: ['tid', 'sub', 'preferred_username', 'locale', 'given_name', 'family_name', 'middle_name', 'tenant_name'])
+
+URL: https://zaam.magister.net/api/sessions/current
+Shape: Dict (keys: ['id', 'state', 'isVerified', 'iamEnabled', 'links'])
+
+URL: https://zaam.magister.net/api/m6/applicatietoegang
+Shape: Dict (keys: ['applicatie'])
+
+URL: https://zaam.magister.net/api/account?noCache=0
+Shape: Dict (keys: ['UuId', 'Persoon', 'Groep', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263929/kinderen
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/m6/personen/263929/instellingen/desktop?filter=latestRelatedPerson&nocache=1767430653278
+Shape: Dict (keys: ['items', 'totalCount', 'links'])
+
+URL: https://zaam.magister.net/api/personen/263929/kinderen
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://accounts.magister.net/.well-known/openid-configuration
+Shape: Dict (keys: ['issuer', 'jwks_uri', 'authorization_endpoint', 'token_endpoint', 'userinfo_endpoint', 'end_session_endpoint', 'check_session_iframe', 'revocation_endpoint', 'backchannel_authentication_endpoint', 'frontchannel_logout_supported', 'frontchannel_logout_session_supported', 'backchannel_logout_supported', 'backchannel_logout_session_supported', 'scopes_supported', 'claims_supported', 'grant_types_supported', 'response_types_supported', 'response_modes_supported', 'token_endpoint_auth_methods_supported', 'token_endpoint_auth_signing_alg_values_supported', 'id_token_signing_alg_values_supported', 'subject_types_supported', 'code_challenge_methods_supported', 'request_parameter_supported', 'request_object_signing_alg_values_supported', 'prompt_values_supported', 'authorization_response_iss_parameter_supported', 'backchannel_token_delivery_modes_supported', 'backchannel_user_code_parameter_supported', 'dpop_signing_alg_values_supported', 'tenants_endpoint'])
+
+URL: https://zaam.magister.net/api/personen/263929/kinderen
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/ouderavonden/weergavestatus
+Shape: Dict (keys: ['Status'])
+
+URL: https://zaam.magister.net/api/m6/externekoppelingen
+Shape: Dict (keys: ['links'])
+
+URL: https://zaam.magister.net/api/leerlingen/263928/aanmeldingen?begin=2016-01-01&einde=2027-01-01
+Shape: Dict (keys: ['items', 'links', 'totalCount'])
+
+URL: https://zaam.magister.net/api/berichten/mappen/alle
+Shape: Dict (keys: ['items', 'links', 'totalCount'])
+
+URL: https://zaam.magister.net/api/leerlingen/263928
+Shape: Dict (keys: ['id', 'externeId', 'accountExterneId', 'voorletters', 'roepnaam', 'tussenvoegsel', 'achternaam', 'stamnummer', 'rollenVanGebruiker', 'links'])
+
+URL: https://zaam.magister.net/api/bestellen/info
+Shape: Dict (keys: ['kanBestellen', 'links'])
+
+URL: https://zaam.magister.net/api/accounts/170121
+Shape: Dict (keys: ['id', 'naam', 'emailadres', 'mobielTelefoonnummer', 'softtokenStatus', 'isEmailadresGeverifieerd', 'moetEmailadresVerifieren', 'uuId', 'links'])
+
+URL: https://zaam.magister.net/api/toestemmingen
+Shape: Dict (keys: ['items', 'links', 'totalCount'])
+
+URL: https://zaam.magister.net/api/aanmeldingen/422046
+Shape: Dict (keys: ['studie', 'groep', 'lesperiode', 'profielen', 'persoonlijkeMentor', 'begin', 'einde', 'isZittenBlijver', 'indicatie', 'opleidingCode', 'administratieveEenheid', 'links'])
+
+URL: https://zaam.magister.net/api/schoolconfiguratie
+Shape: Dict (keys: ['Licentie', 'ToonWachtwoordVergetenOptie', 'IANATijdZoneNaam', 'OffsetLokaleTijdMetUTCInMinuten'])
+
+URL: https://zaam.magister.net/api/m6/personen/263929/instellingen/desktop?filter=VANDAAG_SCHERM&nocache=1767430653625
+Shape: Dict (keys: ['items', 'totalCount', 'links'])
+
+URL: https://attendance.magister.net/api/v2?studentId=2fd2ceb6-2bc1-489b-a1dc-8e8208802008
+Shape: Dict (keys: ['isEnabled', 'isMxEnabled', 'isMeasuresMxEnabled', 'isInMaintenance', 'isInMaintenanceMx', 'showCreateAbsenceNoticeButton', 'capabilities'])
+
+URL: https://zaam.magister.net/api/leerlingen/263928/aanmeldingen?begin=2016-01-01&einde=2027-01-01
+Shape: Dict (keys: ['items', 'links', 'totalCount'])
+
+URL: https://zaam.magister.net/api/personen/263928/afspraken?status=1&tot=2026-01-04&van=2026-01-03
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/cijfers/laatste?top=50&skip=0
+Shape: Dict (keys: ['items', 'links', 'totalCount'])
+
+URL: https://zaam.magister.net/api/personen/263928/mededelingen
+Shape: Dict (keys: ['aantalOngelezen', 'mededelingen'])
+
+URL: https://opp.magister.net/api/students/2fd2ceb62bc1489ba1dc8e8208802008/access
+Shape: Dict (keys: ['hasOppAccess', 'hasActiveSigning'])
+
+URL: https://calendar.magister.net/api/user/2a4e3902-fbba-4153-b782-579f58894860/features
+Shape: Dict (keys: ['isAdditionalAppointmentsEnabled'])
+
+URL: https://zaam.magister.net/api/leerlingen/263928/logboeken/count
+Shape: Dict (keys: ['count'])
+
+URL: https://zaam.magister.net/api/personen/263928/absenties?tot=2026-01-04&van=2026-01-03&verantwoordingsTypen=1,2,3,4,6,7,8,9
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/roosterwijzigingen?tot=2026-01-04&van=2026-01-03
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/m6/personen/263929/instellingen/desktop?filter=agendaSetting&nocache=1767430656409
+Shape: Dict (keys: ['items', 'totalCount', 'links'])
+
+URL: https://zaam.magister.net/api/m6/personen/263929/instellingen/desktop?filter=agendaSetting&nocache=1767430656388
+Shape: Dict (keys: ['items', 'totalCount', 'links'])
+
+URL: https://zaam.magister.net/api/personen/263928/afspraken?status=1&tot=2026-01-10&van=2026-01-03
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/absenties?tot=2026-01-10&van=2026-01-03&verantwoordingsTypen=1,3
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/m6/personen/263929/instellingen/desktop?naam=agendaSetting
+Shape: Dict (keys: ['name', 'value'])
+
+URL: https://zaam.magister.net/api/personen/263928/afspraken?status=1&tot=2026-01-03&van=2026-01-03
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/absenties?tot=2026-01-03&van=2026-01-03&verantwoordingsTypen=1,3
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/afspraken?status=1&tot=2026-01-03&van=2026-01-03
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/absenties?tot=2026-01-03&van=2026-01-03&verantwoordingsTypen=1,3
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/afspraken?status=1&tot=2026-01-03&van=2026-01-03
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/absenties?tot=2026-01-03&van=2026-01-03&verantwoordingsTypen=1,3
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/afspraken?status=1&tot=2026-01-06&van=2026-01-05
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/absenties?tot=2026-01-06&van=2026-01-05&verantwoordingsTypen=1,3
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/afspraken?status=1&tot=2026-01-07&van=2026-01-06
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/absenties?tot=2026-01-07&van=2026-01-06&verantwoordingsTypen=1,3
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/m6/personen/263929/instellingen/desktop?naam=agendaSetting
+Shape: Dict (keys: ['name', 'value'])
+
+URL: https://zaam.magister.net/api/personen/263928/afspraken?status=1&tot=2026-01-11&van=2026-01-05
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
+URL: https://zaam.magister.net/api/personen/263928/absenties?tot=2026-01-11&van=2026-01-05&verantwoordingsTypen=1,3
+Shape: Dict (keys: ['Items', 'TotalCount', 'Links'])
+
