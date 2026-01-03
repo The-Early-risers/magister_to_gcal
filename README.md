@@ -1,5 +1,3 @@
-Here’s a **clean, honest README.md** that matches what you’ve actually built and how it really works. You can copy-paste this straight into a `README.md` at the project root.
-
 ---
 
 # Magister → Google Calendar Sync
