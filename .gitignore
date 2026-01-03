@@ -4,3 +4,4 @@ credentials.json
 auth_token.bin
 last_error_response.txt
 state.db
+afspraken_headers.json
