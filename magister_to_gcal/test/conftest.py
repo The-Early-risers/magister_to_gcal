@@ -10,4 +10,4 @@ def tmp_db_path(tmp_path: Path) -> Path:
 @pytest.fixture
 def tz() -> ZoneInfo:
     """Returns the default project timezone for event comparisons."""
-    return ZoneInfo("America/Los_Angeles")
+    return ZoneInfo("Europe/Amsterdam")

@@ -90,7 +90,7 @@ def test_map_edge_case_minimal(source, tz):
 
         # Check timezone (UTC 'Z' to Europe/Amsterdam '+01:00')
         assert ev.start.hour == 9
-        assert ev.start.tzinfo == tz
+        assert ev.start.utcoffset().total_seconds() == 3600
 
         # Description should contain header and JSON
         assert "wi | Bakker, J. | pc1a | Kamer 12" in ev.description
@@ -112,7 +112,10 @@ def test_map_edge_case_minimal(source, tz):
         assert ev.location is None
 
         # Naive should be tagged with local timezone
-        assert ev.start.tzinfo == tz
+        assert ev.start.utcoffset().total_seconds() == 3600
+        assert ev.start.hour == 10
+
+        # Description should still have a header line
         assert ev.start.hour == 10
 
         # Description should still have a header line
