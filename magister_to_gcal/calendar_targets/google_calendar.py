@@ -6,7 +6,6 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build, Resource
 import hashlib
-from datetime import datetime
 from typing import Optional
 
 from googleapiclient.errors import HttpError
@@ -40,7 +39,7 @@ def get_calendar_service() -> Resource:
                     f"'{CREDENTIALS_FILE}' not found in project root. "
                     "Please download OAuth Desktop credentials from Google Cloud Console."
                 )
-            
+
             flow = InstalledAppFlow.from_client_secrets_file(CREDENTIALS_FILE, SCOPES)
             creds = flow.run_local_server(port=0)
 
@@ -56,23 +55,26 @@ def list_calendars() -> List[Tuple[str, str]]:
     Returns a list of (calendar_id, summary) tuples for the authenticated user.
     """
     service = get_calendar_service()
-    
+
     # Iterate through all pages of the calendar list
     calendars = []
     page_token = None
-    
+
     while True:
         calendar_list = service.calendarList().list(pageToken=page_token).execute()
         for entry in calendar_list.get("items", []):
             calendars.append((entry["id"], entry.get("summary", "No Summary")))
-        
+
         page_token = calendar_list.get("nextPageToken")
         if not page_token:
             break
-            
+
     return calendars
 
-def get_or_create_calendar(calendar_summary: str, timezone: str = "Europe/Amsterdam") -> str:
+
+def get_or_create_calendar(
+    calendar_summary: str, timezone: str = "Europe/Amsterdam"
+) -> str:
     """
     Searches for a calendar with the exact matching summary.
     If found, returns its ID. If not, creates a new one and returns the new ID.
@@ -92,29 +94,28 @@ def get_or_create_calendar(calendar_summary: str, timezone: str = "Europe/Amster
             break
 
     # Not found, create new calendar
-    calendar_body = {
-        "summary": calendar_summary,
-        "timeZone": timezone
-    }
+    calendar_body = {"summary": calendar_summary, "timeZone": timezone}
     created_calendar = service.calendars().insert(body=calendar_body).execute()
     return created_calendar["id"]
 
 
-
-
 def _event_hash(ev: AgendaEvent) -> str:
-    payload = "|".join([
-        ev.uid,
-        ev.title,
-        ev.start.isoformat(),
-        ev.end.isoformat(),
-        ev.location or "",
-        ev.description or "",
-    ])
+    payload = "|".join(
+        [
+            ev.uid,
+            ev.title,
+            ev.start.isoformat(),
+            ev.end.isoformat(),
+            ev.location or "",
+            ev.description or "",
+        ]
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def upsert_event(calendar_id: str, ev: AgendaEvent, existing_event_id: Optional[str]) -> str:
+def upsert_event(
+    calendar_id: str, ev: AgendaEvent, existing_event_id: Optional[str]
+) -> str:
     """
     Create or update an event. Returns the Google event id.
     We store the source uid in extendedProperties.private.uid for traceability.
@@ -131,17 +132,25 @@ def upsert_event(calendar_id: str, ev: AgendaEvent, existing_event_id: Optional[
     }
 
     if existing_event_id:
-        updated = service.events().update(
-            calendarId=calendar_id,
-            eventId=existing_event_id,
-            body=body,
-        ).execute()
+        updated = (
+            service.events()
+            .update(
+                calendarId=calendar_id,
+                eventId=existing_event_id,
+                body=body,
+            )
+            .execute()
+        )
         return updated["id"]
 
-    created = service.events().insert(
-        calendarId=calendar_id,
-        body=body,
-    ).execute()
+    created = (
+        service.events()
+        .insert(
+            calendarId=calendar_id,
+            body=body,
+        )
+        .execute()
+    )
     return created["id"]
 
 
