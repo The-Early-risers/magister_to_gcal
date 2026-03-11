@@ -28,19 +28,13 @@ def state(tmp_db_path):
 def create_event(uid: str, title: str, tz) -> AgendaEvent:
     start = datetime(2026, 1, 1, 10, 0, tzinfo=tz)
     return AgendaEvent(
-        uid=uid,
-        title=title,
-        start=start,
-        end=start + timedelta(hours=1)
+        uid=uid, title=title, start=start, end=start + timedelta(hours=1)
     )
 
 
 def test_creates_new_events(state, mock_gcal, tz):
     """Verify sync creates new events when state is empty."""
-    events = [
-        create_event("uid-1", "Math", tz),
-        create_event("uid-2", "Physics", tz)
-    ]
+    events = [create_event("uid-1", "Math", tz), create_event("uid-2", "Physics", tz)]
 
     sync_events("cal-123", events, state)
 

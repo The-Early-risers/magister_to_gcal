@@ -13,7 +13,7 @@ def base_ev(tz):
         start=datetime(2026, 1, 1, 10, 0, tzinfo=tz),
         end=datetime(2026, 1, 1, 11, 0, tzinfo=tz),
         location="Room A",
-        description="Homework: page 10"
+        description="Homework: page 10",
     )
 
 
@@ -29,20 +29,44 @@ def test_hash_sensitivity(base_ev, tz):
     baseline = _event_hash(base_ev)
 
     # Title change
-    assert _event_hash(base_ev.__class__(**{**base_ev.__dict__, "title": "New Title"})) != baseline
+    assert (
+        _event_hash(base_ev.__class__(**{**base_ev.__dict__, "title": "New Title"}))
+        != baseline
+    )
 
     # Start change
-    assert _event_hash(
-        base_ev.__class__(**{**base_ev.__dict__, "start": base_ev.start + timedelta(minutes=1)})) != baseline
+    assert (
+        _event_hash(
+            base_ev.__class__(
+                **{**base_ev.__dict__, "start": base_ev.start + timedelta(minutes=1)}
+            )
+        )
+        != baseline
+    )
 
     # End change
-    assert _event_hash(base_ev.__class__(**{**base_ev.__dict__, "end": base_ev.end + timedelta(minutes=1)})) != baseline
+    assert (
+        _event_hash(
+            base_ev.__class__(
+                **{**base_ev.__dict__, "end": base_ev.end + timedelta(minutes=1)}
+            )
+        )
+        != baseline
+    )
 
     # Location change
-    assert _event_hash(base_ev.__class__(**{**base_ev.__dict__, "location": "Room B"})) != baseline
+    assert (
+        _event_hash(base_ev.__class__(**{**base_ev.__dict__, "location": "Room B"}))
+        != baseline
+    )
 
     # Description change
-    assert _event_hash(base_ev.__class__(**{**base_ev.__dict__, "description": "New notes"})) != baseline
+    assert (
+        _event_hash(
+            base_ev.__class__(**{**base_ev.__dict__, "description": "New notes"})
+        )
+        != baseline
+    )
 
 
 def test_uid_sensitivity(base_ev):
