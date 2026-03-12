@@ -1,32 +1,42 @@
 # First-Run Setup
 
 This guide covers everything needed to get the container running for the first
-time. Steps 1–4 are one-time manual steps. After that, the container runs
+time. Steps 1–5 are one-time manual steps. After that, the container runs
 unattended.
+
+**Two machines are involved:**
+- **Local machine** (your Mac) — used for the one-time Google OAuth step, which requires a browser
+- **Proxmox host** — where the Docker container runs permanently
+
+Steps that run on the Proxmox host are marked 🖥️. Steps that run on your local
+Mac are marked 💻. Steps 1 and 2 run on both.
 
 ---
 
 ## Prerequisites
 
-- Docker and Docker Compose installed on the host
+- Docker and Docker Compose installed on the Proxmox host
+- Git installed on the Proxmox host
 - A Google Cloud project with the Calendar API enabled and a Desktop OAuth
   client ID (see step 3)
-- Python 3.12 available locally for the one-time Google OAuth step
+- Python 3.12 available on your local Mac for the one-time Google OAuth step
 
 ---
 
-## Step 1 — Create the Docker volume
+## Step 1 — Clone the repository 🖥️
 
-The Docker volume stores all runtime state: Magister session, Google token,
-sync database. Create it once before the first `docker compose up`.
+On the Proxmox host, clone the repo and enter the project directory:
 
 ```bash
-docker volume create magister_data
+git clone https://github.com/The-Early-risers/magister_to_gcal.git
+cd magister_to_gcal
 ```
+
+All subsequent commands on the Proxmox host run from this directory.
 
 ---
 
-## Step 2 — Create the `.env` file
+## Step 2 — Create the `.env` file 🖥️
 
 Copy the example and fill in real values:
 
@@ -50,7 +60,9 @@ The `.env` file is listed in `.gitignore` and must never be committed.
 
 ---
 
-## Step 3 — Google OAuth credentials
+## Step 3 — Google OAuth credentials 💻
+
+Do this on your local Mac.
 
 1. Go to [Google Cloud Console](https://console.cloud.google.com)
 2. Create a project (or use an existing one)
@@ -63,13 +75,22 @@ The `.env` file is listed in `.gitignore` and must never be committed.
 
 ---
 
-## Step 4 — Complete the one-time Google OAuth flow
+## Step 4 — Complete the one-time Google OAuth flow 💻
 
-This step runs locally (requires a browser). It generates `token.json`, which
-the container uses for all subsequent runs.
+Do this on your local Mac — it requires a browser to open.
+
+First, clone the repo locally and copy in your `.env` and `credentials.json`:
 
 ```bash
-# Install dependencies locally
+git clone https://github.com/The-Early-risers/magister_to_gcal.git
+cd magister_to_gcal
+# copy your .env and credentials.json into this directory
+```
+
+Then run the OAuth flow:
+
+```bash
+# Install dependencies
 pip install -r requirements.txt
 
 # Complete OAuth flow — a browser will open
@@ -78,23 +99,38 @@ python main.py
 
 The tool will:
 1. Open a browser for Google OAuth — grant calendar access
-2. Attempt to connect to Magister (may fail if credentials aren't in `.env` yet)
+2. Attempt to connect to Magister (may fail at this point — that is fine)
 
-If Magister fails at this point, that is fine — the important output is
-`token.json` in the current directory.
+The important output is `token.json` in the current directory. Once it exists,
+the OAuth step is complete.
 
 ---
 
-## Step 5 — Copy state files to the Docker volume
+## Step 5 — Transfer credentials to the Proxmox host 💻 → 🖥️
 
-The Docker volume is mounted at `/data` inside the container. Copy the files
-you generated locally:
+Copy `credentials.json` and `token.json` from your local Mac to the Proxmox
+host. Replace `proxmox-host` with the hostname or IP of your Proxmox server
+and `user` with your SSH username:
 
 ```bash
-# Find where Docker stores the named volume
+# Run on your local Mac, from the project directory
+scp credentials.json token.json user@proxmox-host:~/magister_to_gcal/
+```
+
+---
+
+## Step 6 — Create the Docker volume and load credentials 🖥️
+
+Back on the Proxmox host:
+
+```bash
+# Create the named volume (once only)
+docker volume create magister_data
+
+# Find where Docker stores the volume
 VOLUME_PATH=$(docker volume inspect magister_data --format '{{ .Mountpoint }}')
 
-# Copy credentials and token
+# Copy credentials and token into the volume
 sudo cp credentials.json "$VOLUME_PATH/"
 sudo cp token.json "$VOLUME_PATH/"
 ```
@@ -105,13 +141,13 @@ permissions.
 
 ---
 
-## Step 6 — Start the container
+## Step 7 — Start the container 🖥️
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 ```
 
-The container starts, exports the environment to cron, and waits for 6am.
+The container builds, exports the environment to cron, and waits for 6am.
 
 To verify the setup immediately, trigger a manual sync:
 
@@ -119,18 +155,19 @@ To verify the setup immediately, trigger a manual sync:
 docker exec magister_sync python /app/main.py
 ```
 
-Check the output for errors. If the Magister session needs to be established
-for the first time, run this command and watch for:
+Check the output for errors. A successful first run looks like:
 
 ```
+Ensuring calendar 'My Calendar' exists...
 Fetching events from Magister (YYYY-MM-DD to YYYY-MM-DD)...
 Fetched N events.
+Synchronizing with Google Calendar...
 Sync complete
 ```
 
 ---
 
-## Step 7 — Verify persistence
+## Step 8 — Verify persistence 🖥️
 
 Restart the container and confirm the sync still works:
 
@@ -153,7 +190,7 @@ in the `_login()` method.
 ### Google token expired or revoked
 
 Delete `token.json` from the volume, run the OAuth flow locally (Step 4
-again), and re-copy the file (Step 5).
+again), transfer the new file (Step 5), and re-copy it to the volume (Step 6).
 
 ### Storage state invalid
 
