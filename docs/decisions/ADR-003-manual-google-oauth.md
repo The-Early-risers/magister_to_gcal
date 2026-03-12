@@ -1,8 +1,8 @@
 # ADR-003: Google OAuth first-run authorisation remains a manual step
 
 Date proposed: 2026-03-11
-Date accepted:
-Status: Proposed
+Date accepted:2026-03-12
+Status: Accepted
 
 ## Context
 
