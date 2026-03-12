@@ -1,8 +1,8 @@
 # ADR-002: Run cron inside the container rather than using an external scheduler
 
 Date proposed: 2026-03-11
-Date accepted:
-Status: Proposed
+Date accepted:2026-03-12
+Status: Accepted
 
 ## Context
 
