@@ -11,7 +11,7 @@ unattended.
 - Docker and Docker Compose installed on the host
 - A Google Cloud project with the Calendar API enabled and a Desktop OAuth
   client ID (see step 3)
-- Python 3.11 or 3.12 available locally for the one-time Google OAuth step
+- Python 3.12 available locally for the one-time Google OAuth step
 
 ---
 

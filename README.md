@@ -63,7 +63,7 @@ Google Calendar (via OAuth)
 
 ## CI
 
-[![CI](https://github.com/your-username/magister_to_gcal/actions/workflows/ci.yml/badge.svg)](https://github.com/your-username/magister_to_gcal/actions/workflows/ci.yml)
+[![CI](https://github.com/The-Early-risers/magister_to_gcal/actions/workflows/ci.yml/badge.svg)](https://github.com/The-Early-risers/magister_to_gcal/actions/workflows/ci.yml)
 
 Every PR and push to `master` runs pytest and ruff on ubuntu-latest Python 3.12.
 
@@ -107,6 +107,7 @@ See `.env.example` for the full list. Required variables:
 | `MAGISTER_USERNAME` | Magister username |
 | `MAGISTER_PASSWORD` | Magister password |
 | `GCALENDAR_NAME` | Target Google Calendar name |
+| `TIMEZONE` | IANA timezone string, e.g. `Europe/Amsterdam` |
 | `DATA_DIR` | Runtime data directory (default `/data` in Docker) |
 
 ---
