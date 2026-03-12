@@ -1,0 +1,13 @@
+services:
+  sync:
+    build: .
+    container_name: magister_sync
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - magister_data:/data
+
+volumes:
+  magister_data:
+    external: true

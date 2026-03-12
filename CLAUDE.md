@@ -1,13 +1,14 @@
 # magister_to_gcal
 
-Syncs a child's Magister school agenda into a dedicated Google Calendar using Playwright browser automation and the Google Calendar API. Personal-use tool, Windows-only (DPAPI).
+Syncs a child's Magister school agenda into a dedicated Google Calendar using
+Playwright browser automation and the Google Calendar API. Runs as a Docker
+container on Proxmox with a daily 6am cron schedule.
 
 ## Stack
 
-- Python 3.11 / 3.12
-- Playwright (sync API) — browser automation for Magister auth
+- Python 3.12
+- Playwright (sync API) — headless Chromium for Magister auth
 - Google API Python Client — Calendar write target
-- pywin32 — Windows DPAPI token encryption
 - SQLite (stdlib) — local sync state
 - pytest — test runner
 - ruff — linter and formatter
@@ -24,19 +25,37 @@ magister_to_gcal/
   config.py         # Settings dataclass, loaded from .env
   models.py         # (reserved)
 main.py             # Entrypoint
+Dockerfile          # Container image definition
+docker-compose.yml  # Service definition with volume mount
+entrypoint.sh       # Exports env vars for cron, starts cron daemon
+.env.example        # Documents all required environment variables
 DESIGN.md           # Architecture decisions — read before changing structure
+docs/
+  decisions/        # Architecture Decision Records (ADRs)
+  operations/       # Operational runbooks
 ```
+
+## ADRs — Relevant by Area
+
+| Area | ADR | Decision |
+|---|---|---|
+| Magister auth | ADR-001 | Drop DPAPI, use environment variables for credentials |
+| Scheduling | ADR-002 | Cron inside container (not external scheduler) |
+| Google OAuth | ADR-003 | First-run OAuth remains a manual one-time step |
+
+All ADRs are in `docs/decisions/`. Read the relevant ADRs before modifying an
+area they govern.
 
 ## Commands
 
 ### Dev
 
 ```bash
-# Install dependencies
+# Install dependencies (creates requirements.txt if missing)
 pip install -r requirements.txt
 
 # Install Playwright browsers (first time)
-playwright install
+playwright install chromium
 
 # Run all tests
 pytest -q
@@ -53,7 +72,20 @@ ruff check --fix .
 ruff format .
 ```
 
-### Sync (manual run)
+### Docker
+
+```bash
+# Build and start (detached)
+docker compose up -d --build
+
+# Trigger a manual sync inside the running container
+docker exec magister_sync python /app/main.py
+
+# Tail cron logs
+docker exec magister_sync tail -f /var/log/cron.log
+```
+
+### Sync (local / manual run)
 
 ```bash
 python main.py
@@ -65,7 +97,7 @@ These are non-negotiable. Follow them on every task, no exceptions.
 
 ### Branching
 
-- `main` is protected. Never commit or push directly to `main`.
+- `master` is protected. Never commit or push directly to `master`.
 - Every feature or fix gets its own branch: `feature/<short-description>` or `fix/<short-description>`.
 - One feature = one branch. Do not bundle unrelated changes.
 
@@ -74,23 +106,25 @@ These are non-negotiable. Follow them on every task, no exceptions.
 - Commits must be atomic: one logical change per commit.
 - Commit message format: `<type>: <short description>` (e.g. `feat: add ICS agenda source`, `fix: handle naive datetime in _parse_dt`).
 - Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
-- Do not commit: `storage_state.json`, `token.json`, `auth_token.bin`, `state.db`, `credentials.json`. These are in `.gitignore` — keep them there.
+- Do not commit: `storage_state.json`, `token.json`, `state.db`, `credentials.json`, `.env`. These are in `.gitignore` — keep them there.
 
 ### Pull Requests
 
-- All work merges via PR only. No direct merges to `main`.
+- All work merges via PR only. No direct merges to `master`.
 - A PR must pass all of the following before merge:
   1. `pytest -q` — all tests green
   2. `ruff check .` — zero lint errors
   3. `ruff format --check .` — no formatting issues
-- PR description must state: what changed, why, and how it was tested.
+  4. GitHub Actions green on the feature branch
+- PR description must state: what changed, why, how it was tested, and list any proposed ADRs.
 - Keep PRs small and focused. If a task grows beyond one clear purpose, split it.
 
 ### Before starting any task
 
 1. Read `DESIGN.md` fully — it defines the architecture boundaries.
-2. Check that you are on a fresh branch off `main`.
-3. Confirm tests pass on `main` before you begin: `pytest -q`.
+2. Read any ADRs relevant to the area being changed (see table above).
+3. Check that you are on a fresh branch off `master`.
+4. Confirm tests pass on `master` before you begin: `pytest -q`.
 
 ## Important Constraints
 
@@ -101,12 +135,13 @@ These are non-negotiable. Follow them on every task, no exceptions.
 - `MagisterBrowserSource` must stay read-only with respect to Magister.
 - Do not add UI, bidirectional sync, or multi-child support — see DESIGN.md §7.
 - Tests must not open browsers, hit Magister, or call Google APIs. Mock everything external.
-- Windows DPAPI is intentional — do not replace with plaintext storage.
 
 ## Architecture Notes
 
-- Auth flow: cached DPAPI token → fresh browser capture → interactive fallback. See `magister_browser.py::_fetch_events_once`.
+- Auth flow: load `storage_state.json` → navigate to Magister → auto-login if session expired → save updated session. See `magister_browser.py::fetch_events`.
+- Credentials (`MAGISTER_SCHOOL`, `MAGISTER_USERNAME`, `MAGISTER_PASSWORD`) come from environment variables. See ADR-001.
 - UID matching is the sole key for sync decisions. If a UID changes, the event is treated as deleted + recreated.
 - State lives in `state.db` (SQLite). The mapping table is `uid → gcal_event_id + last_hash`. See `sync/state.py`.
 - `_event_hash()` in `google_calendar.py` determines whether an update is needed. Changing the hash inputs changes sync behaviour — update tests accordingly.
+- `DATA_DIR` env var sets where runtime files (`state.db`, `storage_state.json`, `token.json`, `credentials.json`) are stored. Defaults to `.` for local dev, set to `/data` in Docker.
 - If Magister ever provides an ICS feed, only `agenda_sources/` changes. Sync and target layers are untouched by design.

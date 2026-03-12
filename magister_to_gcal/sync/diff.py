@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from magister_to_gcal.agenda_sources.base import AgendaEvent
-from magister_to_gcal.calendar_targets.google_calendar import upsert_event, delete_event, _event_hash
+from magister_to_gcal.calendar_targets.google_calendar import (
+    upsert_event,
+    delete_event,
+    _event_hash,
+)
 from magister_to_gcal.sync.state import StateStore
 
 

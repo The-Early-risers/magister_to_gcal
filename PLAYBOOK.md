@@ -36,13 +36,13 @@ Each section of the playbook carries its own score. The overall score is a weigh
 | 3.4 | Evidence & Documentation Controls | 5 | 4 | **4.5** | ✅ Solid |
 | 3.5 | Implementation Lifecycle | 1 | 1 | **1.0** | 🔴 Stub |
 | 3.6 | Quality & Safety Controls | 1 | 1 | **1.0** | 🔴 Stub |
-| 3.7 | Decision Documentation | 1 | 1 | **1.0** | 🔴 Stub |
+| 3.7 | Decision Documentation | 4 | 4 | **4.0** | ✅ Solid |
 | 3.8 | Escalation Rules | 5 | 4 | **4.5** | ✅ Solid |
-| 3.9 | Continuous Improvement Loop | 2 | 2 | **2.0** | 🟡 Partial |
+| 3.9 | Continuous Improvement Loop | 3 | 4 | **3.5** | 🟡 Partial |
 
-### Overall Playbook Score: **2.7 / 5**
+### Overall Playbook Score: **3.2 / 5**
 
-**Interpretation:** The sections that exist are strong. The overall score is held down by four stub sections (3.2, 3.5, 3.6, 3.7). An agent following this playbook today is well-protected on safety and guardrails, but has insufficient guidance on operating model, CI/CD, and decision documentation. Use with human oversight until score reaches 4.0.
+**Interpretation:** The sections that exist are strong. The overall score is held down by three stub sections (3.2, 3.5, 3.6). Sections 3.7 and 3.9 are now solid first drafts but carry design-time scores — they will be reassessed after the first task that exercises them. Use with human oversight until score reaches 4.0.
 
 ---
 
@@ -58,7 +58,7 @@ After every completed task, the agent must:
 
 The owner reviews and ratifies proposed improvements. Ratified changes increment the playbook version.
 
-**The score for a section only increases when evidence from a completed task confirms the guidance worked.** A section is not scored 5 until at least two tasks have been completed against it without gaps.
+**The score for a section only increases when evidence from a completed task confirms the guidance worked.** A section is not scored 5 until at least two tasks have been completed against it without gaps. Design-time scores are capped at 4.5.
 
 ---
 
@@ -219,7 +219,7 @@ against this template.
 
 ## 3.3 Operational Guardrails
 *Score: S=5, Q=4, Composite=4.5 — ✅ Solid*
-*Last improved: v0.3 — initial full draft*
+*Last improved: v0.4 — added ADR review step and branch handoff protocol*
 
 These are mandatory engineering standards for all agent-generated work. They are not optional and not overridden by task briefs. An agent that violates a guardrail must revert the violation before continuing.
 
@@ -261,6 +261,7 @@ All work merges to `main` via Pull Request. No exceptions.
 2. `ruff check .` produces no errors
 3. `ruff format --check .` produces no diff
 4. Branch is up to date with `main`
+5. GitHub Actions is green on the feature branch
 
 **Every PR must include:**
 
@@ -268,6 +269,29 @@ All work merges to `main` via Pull Request. No exceptions.
 - Why it changed (reference to task brief)
 - How it was tested
 - Risks or open questions
+- List of any proposed ADRs
+
+**ADR Review**
+
+If the PR contains proposed ADRs, the owner must review and ratify them before merging. See §3.7.6 for the full ADR review workflow.
+
+ADRs are reviewed before code. If an ADR is rejected the PR is not merged until the ADR and its implementation are revised or removed.
+
+**Branch Handoff**
+
+When the owner is ready to review and merge a PR, they must signal this explicitly — either as a comment on the PR or in the chat interface:
+
+> "I am reviewing this PR now."
+
+From this point:
+- The agent must not push any further commits to the branch
+- The branch belongs to the owner until it is merged or returned
+- If the owner needs to edit the branch themselves (e.g. to accept ADRs), they push directly and then merge
+- If the owner decides changes are needed from the agent, they comment on the PR and explicitly return the branch:
+
+> "Branch returned — please address the following comments."
+
+This handoff prevents push conflicts and makes ownership of the branch unambiguous at all times.
 
 **PR scope:** one PR per task brief. If scope expands, stop and escalate (§3.8).
 
@@ -297,10 +321,12 @@ All work merges to `main` via Pull Request. No exceptions.
 - `README.md` must be updated if public-facing behaviour, setup steps, or configuration changes.
 - `DESIGN.md` must be updated if architectural decisions change.
 - Docstrings required on all public classes and methods.
+- `CLAUDE.md` must be updated if new ADRs are added — reference them per codebase area.
 
 ### Known gaps in this section (score basis for Q=4)
 - No guidance yet on commit signing.
 - No specification of minimum test coverage threshold.
+- Branch handoff is currently informal — relies on explicit communication rather than tooling. A GitHub branch lock would make this mechanical but is not yet implemented.
 
 ---
 
@@ -317,6 +343,7 @@ Before writing a single line of implementation code:
 **Repository inspection**
 - [ ] Read the project `CLAUDE.md` in full
 - [ ] Read `DESIGN.md` or equivalent architecture document in full
+- [ ] Read any ADRs relevant to the area being changed (see `CLAUDE.md` for index)
 - [ ] Read the existing modules directly affected by this task
 - [ ] Read the tests for those modules
 - [ ] Identify all files that will be created or modified
@@ -331,7 +358,7 @@ Before writing a single line of implementation code:
 
 **Conflict check**
 - [ ] No other open branch addresses the same area
-- [ ] The task does not contradict a decision in `DESIGN.md`
+- [ ] The task does not contradict a decision in `DESIGN.md` or any `Accepted` ADR
 
 ### 3.4.2 Evidence Summary (required gate before implementation)
 
@@ -369,6 +396,7 @@ The agent must not proceed to implementation if unknowns or risks are unresolved
 | Proceeding past an unknown that affects correctness | Produces unreliable output |
 | Omitting the evidence summary | Removes audit trail |
 | Stating a fact that has not been verified | Misleads reviewers |
+| Implementing against a `Proposed` ADR from a prior task without owner ratification | Builds on unaccepted decisions |
 
 ### 3.4.4 Separating Facts from Assumptions
 
@@ -403,11 +431,143 @@ All written outputs must distinguish known from assumed.
 ---
 
 ## 3.7 Decision Documentation
-*Score: S=1, Q=1, Composite=1.0 — 🔴 Stub*
-*Last improved: v0.2 — placeholder only*
+*Score: S=4, Q=4, Composite=4.0 — ✅ Solid*
+*Last improved: v0.4 — initial full draft*
 
-> ⚠️ This section is not yet written. Agents must not rely on it for guidance.
-> Planned content: ADR template, when to write one, where to store them, how agents reference prior decisions.
+Decisions that are non-obvious, irreversible, or that future agents need to understand must be recorded as Architecture Decision Records (ADRs). ADRs are the primary mechanism for managing context across tasks and over time.
+
+### 3.7.1 What Qualifies as an ADR
+
+Write an ADR when a decision meets any of the following criteria:
+
+- It is not easily reversible without significant rework
+- A future agent reading the code would reasonably wonder why it was done this way
+- It involves a choice between two or more valid alternatives
+- It has security, cost, or architectural implications
+
+Do not write an ADR for:
+
+- Implementation details with no meaningful alternatives
+- Decisions already covered by an existing ADR — reference it instead
+- Purely stylistic choices governed by the linter
+
+If uncertain, write the ADR. An unnecessary ADR costs little. A missing ADR costs a future agent its context.
+
+### 3.7.2 ADR Location and Naming
+
+All ADRs live in `docs/decisions/`.
+
+```
+docs/
+  decisions/          # ADRs — why things are the way they are
+    ADR-001-short-title.md
+    ADR-002-short-title.md
+    ...
+  operations/         # How to run and maintain the system
+    setup.md          # First-run setup
+    recovery.md       # What to do when things break
+```
+
+Naming format: `ADR-NNN-short-hyphenated-title.md`
+
+Numbers are sequential and never reused. A superseded ADR keeps its number and file — it is never deleted.
+
+### 3.7.3 ADR Template
+
+```markdown
+# ADR-NNN: [Short title]
+
+Date proposed: YYYY-MM-DD
+Date accepted:
+Status: Proposed
+
+## Context
+[What situation forced this decision? What problem needed solving?]
+
+## Decision
+[What was decided? State it plainly and directly.]
+
+## Alternatives considered
+[What else was on the table? Why was each rejected?]
+
+## Consequences
+[What does this make easier? What does it make harder or more constrained?]
+
+## References
+[Relevant files, docs, or prior ADRs]
+```
+
+### 3.7.4 Status Definitions
+
+| Status | Meaning | Who sets it |
+|---|---|---|
+| Proposed | Decision is under discussion, not yet binding | Agent, when writing the ADR |
+| Accepted | Decision is binding — implementation must follow it | Owner, before merging the PR |
+| Superseded by ADR-NNN | A newer ADR replaces this one | Agent, in the same PR as the replacement |
+| Deprecated | Decision no longer applies, no specific replacement | Owner only |
+
+**Rules:**
+
+- An ADR is `Proposed` when the agent writes it
+- An ADR becomes `Accepted` when the owner fills in `Date accepted`, changes the status to `Accepted`, and merges the PR
+- These two edits are made by the owner on the branch before merging — not as a follow-up commit
+- Only `Accepted` ADRs are binding on future agents
+- A `Proposed` ADR may be implemented against in the same PR — the implementation is reviewed and accepted or rejected together with the ADR
+- Only the owner may set `Deprecated`
+- An agent must never mark an ADR `Accepted` or `Deprecated`
+
+### 3.7.5 Agent Workflow for ADRs
+
+**During brief planning:**
+- ADRs for known decisions are drafted as `Proposed` and included as deliverables in the brief
+- These are written before implementation begins
+
+**During implementation:**
+- If the agent encounters a decision that qualifies under §3.7.1 and was not anticipated in the brief, it may write a new `Proposed` ADR unilaterally
+- The agent must flag every mid-task ADR explicitly in the PR description
+- Maximum three ADRs proposed per PR — if more are needed, stop and escalate (§3.8)
+
+**What the agent must never do:**
+- Write an ADR that contradicts or supersedes an existing `Accepted` ADR without escalating first
+- Write an ADR that expands scope beyond the current brief
+- Mark any ADR as `Accepted` or `Deprecated`
+- Write more than three ADRs in a single PR without escalation
+
+**Superseding an existing ADR:**
+- If a task legitimately requires replacing an `Accepted` ADR, the agent must escalate before proceeding (§3.8)
+- If the owner confirms, the agent writes the new ADR as `Proposed` and updates the old ADR's status to `Superseded by ADR-NNN` in the same PR
+- Both changes land atomically — they are never split across PRs
+
+### 3.7.6 Owner Workflow for ADRs
+
+When reviewing a PR that contains ADRs:
+
+1. Read each `Proposed` ADR before looking at the code
+2. Decide: do you agree with the decision and the alternatives considered?
+3. If yes — checkout the branch, fill in `Date accepted`, change status to `Accepted`, commit and push
+4. If no — request changes on the PR, do not merge until resolved
+
+```bash
+git fetch origin
+git checkout feature/<branch-name>
+# edit the ADR files: set Status: Accepted and Date accepted: YYYY-MM-DD
+git add docs/decisions/
+git commit -m "docs: accept ADR-NNN, ADR-NNN"
+git push origin feature/<branch-name>
+```
+
+GitHub Actions will rerun on your push. Wait for green before merging.
+
+### 3.7.7 Referencing ADRs
+
+- `CLAUDE.md` must list which ADRs are relevant to which areas of the codebase
+- Agents must read relevant ADRs as part of the mandatory pre-implementation checklist (§3.4.1)
+- PR descriptions must reference any ADR that influenced an implementation decision
+- When a new ADR is added, `CLAUDE.md` must be updated in the same PR to reference it
+
+### Known gaps in this section (score basis for S=4, Q=4)
+- No task has been executed against this section yet — scores are design-time estimates
+- Score will be reassessed after the first task that produces ADRs
 
 ---
 
@@ -440,11 +600,13 @@ Stop immediately and escalate when any of the following is true:
 - The task would require modifying architecture boundaries defined in `DESIGN.md`
 - The task would require adding a dependency not already in the project
 - The task would require changing a public interface used by more than one module
+- The task would require superseding an existing `Accepted` ADR
 
 **Capacity and confidence**
 - A fix has been attempted more than twice and tests are still failing
 - A complete evidence summary cannot be produced because critical documentation is unavailable
 - A risk has been identified that the agent does not know how to mitigate
+- More than three ADRs are needed for a single PR
 
 ### 3.8.2 Escalation Format
 
@@ -472,6 +634,7 @@ Stop immediately and escalate when any of the following is true:
 - Proceed past a stop condition with intent to "clean it up later"
 - Ask a clarifying question and then proceed before receiving an answer
 - Make a best-guess implementation for an unspecified requirement
+- Push to a branch after the owner has signalled review has begun
 
 ### 3.8.4 After Escalation is Resolved
 
@@ -487,64 +650,134 @@ Stop immediately and escalate when any of the following is true:
 ---
 
 ## 3.9 Continuous Improvement Loop
-*Score: S=2, Q=2, Composite=2.0 — 🟡 Partial*
-*Last improved: v0.3 — initial partial draft*
+*Score: S=3, Q=4, Composite=3.5 — 🟡 Partial*
+*Last improved: v0.4 — substantial revision*
 
-The playbook improves through use. Every completed task is an opportunity to strengthen it.
+The playbook improves through use. Every completed task — whether successful, partial, or escalated — is an opportunity to strengthen it. The improvement loop is not optional. A task is not complete until the log entry and improvement PR exist.
 
-### After every task, the agent must:
+### 3.9.1 After Every Task — Required Steps
 
-1. **Self-score** each section of the playbook that was used, using the scale at the top of this document
-2. **Identify gaps** — any section where guidance was missing, ambiguous, or produced a wrong assumption
-3. **Propose improvements** — written as a concrete replacement block or addition, not vague feedback
-4. **Record the run** in `PLAYBOOK_LOG.md` using the format below
-5. **Submit improvements** as a separate PR titled `docs: playbook improvement after <task-name>`
+These steps are mandatory deliverables, not optional reflection:
 
-### Score update rules
+1. **Write a `PLAYBOOK_LOG.md` entry** using the format in §3.9.3
+2. **Self-score each section used** using the scale at the top of this document
+3. **Identify gaps** — any section where guidance was missing, ambiguous, or caused a wrong assumption
+4. **Propose concrete improvements** — written as actual replacement text, not vague feedback
+5. **Open a separate improvement PR** titled `docs: playbook improvement after <task-name>`
 
-- A section score may only increase if a completed task confirms the guidance worked without gaps
-- A section score must decrease if a task reveals that following the guidance led to an incorrect outcome
-- A section reaches score 5 only after at least two tasks have been completed against it with no guidance gaps
-- Score changes must be justified in the log entry — not applied silently
+The improvement PR is separate from the task PR. It must not be bundled with implementation changes.
 
-### PLAYBOOK_LOG.md entry format
+### 3.9.2 Score Update Rules
+
+- A score may only increase if a completed task confirms the guidance worked without gaps
+- A score must decrease if following the guidance led to an incorrect or suboptimal outcome
+- A section reaches score 5 only after at least two tasks have been completed against it with no gaps
+- Score changes must be justified in the log entry — never applied silently
+- Design-time scores assigned before any task has run are capped at 4.5 — a score of 5 requires task evidence
+
+**When the owner disagrees with a proposed score change:**
+
+- Owner comments on the improvement PR with their reasoning
+- Agent must not merge the improvement PR — owner merges all playbook PRs
+- If owner rejects a score increase, the existing score stands and the reason is recorded in the log
+- If owner rejects a score decrease, the existing score stands but the gap identified must still be addressed with a proposed improvement
+- Disagreements are never resolved by the agent overriding the owner — the owner's score is final
+
+### 3.9.3 PLAYBOOK_LOG.md Entry Format
 
 ```markdown
 ---
 ## Run: <task-name>
-Date: YYYY-MM-DD  
-Playbook version used: x.x  
-Agent: Claude Code  
-Outcome: success | partial | escalated | failed  
+Date: YYYY-MM-DD
+Playbook version used: x.x
+Agent: Claude
+Outcome: success | partial | escalated | failed
 
 ### Summary
-[2–3 sentences. What was done, what was the outcome.]
+[2-3 sentences. What was done, what was the outcome, what was the most
+significant challenge encountered.]
 
-### Section scores used this run
+### Section scores this run
 
 | Section | Score used | Proposed new score | Reason |
 |---|---|---|---|
-| 3.1 | 4.0 | 4.0 | No gaps encountered |
-| 3.3 | 4.5 | 4.5 | Guardrails worked as expected |
+| 3.1 | 4.0 | 4.0 | No gaps encountered — brief was complete and unambiguous |
+| 3.3 | 4.5 | 4.5 | Guardrails worked as expected — no violations |
 | ... | | | |
 
 ### Gaps identified
-- [Section X.X]: [description of gap and what the agent had to assume]
+[Each gap must name the specific section, describe exactly what was missing
+or ambiguous, and state what the agent had to assume as a result.]
+
+- [Section X.X]: [description of gap] → [what was assumed]
 
 ### Proposed playbook improvements
-- [Section X.X]: [specific proposed change — quote the section and the replacement]
+[Each proposal must be written as actual replacement or addition text —
+not as a description of what should change. Quote the section being changed
+and provide the replacement block.]
+
+- [Section X.X]: [replacement text]
+
+### ADRs produced this run
+[List each ADR written, whether planned or mid-task, and whether it was
+within brief scope.]
+
+- ADR-NNN: [title] — planned | mid-task | scope-expanding
 
 ### Escalations raised
 - [None | description of what triggered escalation and how it was resolved]
 
 ### Notes for owner
-[Anything the owner should be aware of that does not fit above categories]
+[Anything the owner should be aware of that does not fit above categories.
+Include here any proposed score changes the owner needs to ratify.]
 ```
 
-### Known gaps in this section (score basis for S=2, Q=2)
-- No tooling yet to enforce that agents actually produce a log entry.
-- No process defined for what happens when owner disagrees with a proposed score change.
-- No versioning strategy defined for when a score decrease should trigger a playbook freeze.
+### 3.9.4 What Good Reflection Looks Like
+
+The most common failure mode is superficial reflection — entries that say "no gaps encountered" when gaps existed but were not noticed, or "guidance worked well" without citing specific evidence.
+
+**A good log entry:**
+- Names specific lines or paragraphs of the playbook that were used and confirmed
+- Names specific moments where the agent had to make an assumption because guidance was absent
+- Proposes improvements as actual text, not descriptions of text
+- Is honest about partial failures — a task that required two escalations is not a "success"
+
+**A poor log entry:**
+- "Section 3.3 worked well — no issues"
+- "Tests passed, lint passed, PR opened"
+- "No gaps identified"
+
+If a section was used and no gaps were found, the entry should say *why* — what specific guidance was followed and what it produced. Evidence, not assertion.
+
+### 3.9.5 The Improvement PR
+
+The improvement PR contains:
+- The updated `PLAYBOOK_LOG.md` entry
+- Any proposed changes to `PLAYBOOK.md` sections
+- An updated version number in the `PLAYBOOK.md` header
+- An updated entry in the version history table
+
+It must not contain:
+- Any implementation code
+- Any changes to `DESIGN.md` or `CLAUDE.md` unless those changes are themselves playbook improvements
+- Score changes not justified in the log entry
+
+The owner reviews and merges the improvement PR separately from the task PR. The improvement PR may be opened before or after the task PR merges, but must exist before the task is considered complete.
+
+### 3.9.6 Handling Partial and Failed Tasks
+
+A partial or failed task produces a log entry just like a successful one — often a more valuable one.
+
+- **Partial** — some deliverables were completed, some were not. Log what was completed, what was not, and why.
+- **Escalated** — task was stopped pending owner input. Log the stop condition, what was attempted, and what the open question is.
+- **Failed** — task was abandoned or produced incorrect output that had to be reverted. Log what went wrong, what the playbook gap was, and what would prevent recurrence.
+
+Failed tasks must propose a score decrease for any section whose guidance contributed to the failure.
+
+### Known gaps in this section (score basis for S=3, Q=4)
+- No tooling to enforce that the improvement PR is opened before the task is considered done
+- No process defined for what happens if the improvement PR sits unmerged for an extended period
+- Score will be reassessed after the first full task cycle completes
 
 ---
 
@@ -558,9 +791,10 @@ Agents must follow this workflow on every task. Steps must not be skipped or reo
 | 2 | Evidence Summary | Summary is written and contains no unresolved unknowns |
 | 3 | Implementation Plan | Plan has been stated and does not contradict the brief |
 | 4 | Implementation | Code is written incrementally with atomic commits |
-| 5 | Validation | All checks pass: tests, lint, format |
-| 6 | Documentation | README/DESIGN updated where required |
+| 5 | Validation | All checks pass: tests, lint, format, CI green |
+| 6 | Documentation | README, DESIGN, CLAUDE.md, ADRs updated where required |
 | 7 | Delivery | PR opened with full description |
+| 8 | Improvement | PLAYBOOK_LOG.md entry written, improvement PR opened |
 
 Each step has a hard gate. The agent must not proceed to the next step until the gate condition is met. If a gate cannot be met, the agent escalates (§3.8).
 
@@ -577,6 +811,8 @@ Each step has a hard gate. The agent must not proceed to the next step until the
 | Agents not stopping when uncertain | Known | §3.8 escalation rules |
 | Agents self-scoring too generously | Anticipated | Score requires task evidence, not self-assessment |
 | Playbook improvement PRs getting skipped | Anticipated | §3.9 — improvement PR is a required deliverable |
+| Push conflicts during PR review | Known | §3.3.2 branch handoff protocol |
+| Missing decision context across tasks | Known | §3.7 ADR workflow and docs/ structure |
 
 ---
 
@@ -584,9 +820,10 @@ Each step has a hard gate. The agent must not proceed to the next step until the
 
 - How to enforce the evidence summary step in automated pipelines
 - How to structure multi-agent collaboration when two agents work on dependent branches
-- Whether ADRs should live in the repo or in this playbook
+- Whether ADRs should ever reference external documentation or only repo files
 - What score threshold should gate unsupervised execution (proposed: 4.0 overall)
 - How to handle playbook versioning when a project CLAUDE.md pins to a specific playbook version
+- How long an improvement PR may remain unmerged before it blocks the next task
 
 ---
 
@@ -615,9 +852,8 @@ Ordered by impact on overall playbook score:
 |---|---|---|---|
 | 1 | 3.5 Implementation Lifecycle | 1.0 | 4.0 |
 | 2 | 3.6 Quality & Safety Controls | 1.0 | 4.0 |
-| 3 | 3.7 Decision Documentation | 1.0 | 4.0 |
-| 4 | 3.2 Agent Operating Model | 1.0 | 4.0 |
+| 3 | 3.2 Agent Operating Model | 1.0 | 4.0 |
 
-Completing all four would bring the overall playbook score from **2.7 to approximately 4.1**, crossing the proposed threshold for unsupervised agent execution.
+Completing all three would bring the overall playbook score from **3.2 to approximately 4.0**, reaching the proposed threshold for unsupervised agent execution.
 
 ---
