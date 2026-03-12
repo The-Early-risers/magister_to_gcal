@@ -227,8 +227,8 @@ These are mandatory engineering standards for all agent-generated work. They are
 
 **Branch discipline**
 
-- `main` is protected. Never commit directly to `main`.
-- Every task executes on its own branch from the latest `main`.
+- `master` is protected. Never commit directly to `master`.
+- Every task executes on its own branch from the latest `master`.
 - Branch naming: `feature/<short-description>` or `fix/<short-description>`.
 - One task = one branch. Unrelated changes must not be combined.
 - Branches must be deleted after the PR is merged.
@@ -253,14 +253,14 @@ must:
 
 ### 3.3.2 Pull Request Workflow
 
-All work merges to `main` via Pull Request. No exceptions.
+All work merges to `master` via Pull Request. No exceptions.
 
 **Before opening a PR, the agent must confirm:**
 
 1. `pytest -q` exits 0
 2. `ruff check .` produces no errors
 3. `ruff format --check .` produces no diff
-4. Branch is up to date with `main`
+4. Branch is up to date with `master`
 5. GitHub Actions is green on the feature branch
 
 **Every PR must include:**
@@ -439,17 +439,17 @@ was broken. That is a §3.8 escalation, not a planning revision.
 **Entry criteria (Definition of Ready)**
 - [ ] A complete task brief exists following the §3.1 template
 - [ ] The brief contains at least one verifiable success criterion
-- [ ] The agent is on a fresh branch off the latest `main`
+- [ ] The agent is on a fresh branch off the latest `master`
 
 **Exit criteria (Definition of Done)**
 - [ ] Every file listed in the brief's References section has been read in full
 - [ ] Every module that will be created or modified has been identified and read
 - [ ] Every test file covering those modules has been read
-- [ ] `pytest -q` exits 0 on `main` before any changes have been made
+- [ ] `pytest -q` exits 0 on `master` before any changes have been made
 - [ ] No open branch addresses the same area of the codebase
 - [ ] The brief does not contradict any `Accepted` ADR
 
-**Gate type:** Hard on all exit criteria. If `pytest -q` fails on `main` before
+**Gate type:** Hard on all exit criteria. If `pytest -q` fails on `master` before
 any changes, stop immediately — this is a §3.8 escalation condition. If the brief
 contradicts an accepted ADR, stop and escalate before writing a single line.
 
@@ -673,7 +673,7 @@ justification in the PR description. This is not a reason to skip the check.
 - [ ] GitHub Actions is green on the feature branch
 
 **Exit criteria (Definition of Done)**
-- [ ] PR is opened against `main` with a description that states: what changed,
+- [ ] PR is opened against `master` with a description that states: what changed,
       why it changed (reference to the brief), how it was tested, risks or open
       questions, and a list of all proposed ADRs
 - [ ] The PR description explicitly confirms that `pytest -q`, `ruff check .`,
@@ -686,7 +686,7 @@ justification in the PR description. This is not a reason to skip the check.
 completeness — a missing section in the description is flagged in a follow-up
 comment, not a reason to delay the PR past the CI gate.
 
-**Deliverables:** Open PR against `main`.
+**Deliverables:** Open PR against `master`.
 
 **Branch handoff (mandatory after PR is opened):**
 Once the PR is open, the agent must not push any further commits to the branch
@@ -737,7 +737,7 @@ with no improvement entry is considered partially delivered.
 
 | Stage | Name | Gate type | Hard stop condition |
 |---|---|---|---|
-| 1 | Recon | Hard | Tests failing on `main`; brief contradicts ADR |
+| 1 | Recon | Hard | Tests failing on `master`; brief contradicts ADR |
 | 2 | Evidence Summary | Hard | Unknown affects correctness |
 | 3 | Implementation Plan | Hard | Plan contradicts ADR or DESIGN.md |
 | 4 | Implementation | Hard | Secret committed; fix attempted 3+ times |
@@ -928,7 +928,7 @@ Stop immediately and escalate when any of the following is true:
 - Two or more valid implementations exist and the brief does not specify which
 
 **Unexpected system state**
-- Existing tests are failing on `main` before any changes have been made
+- Existing tests are failing on `master` before any changes have been made
 - The repository structure does not match what `DESIGN.md` or `CLAUDE.md` describes
 - A dependency is missing or pinned to an incompatible version
 
@@ -964,7 +964,7 @@ Stop immediately and escalate when any of the following is true:
 
 ### 3.8.3 What the Agent Must Never Do When Uncertain
 
-- Merge or push to `main`
+- Merge or push to `master`
 - Delete or overwrite existing tests to make the build pass
 - Silence a lint error with `# noqa` without explicit instruction
 - Proceed past a stop condition with intent to "clean it up later"
