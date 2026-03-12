@@ -1,5 +1,5 @@
 # Agent Engineering Playbook
-Version: 0.5
+Version: 0.6
 Status: Active
 Owner: Aaron
 
@@ -413,11 +413,347 @@ All written outputs must distinguish known from assumed.
 ---
 
 ## 3.5 Implementation Lifecycle
-*Score: S=1, Q=1, Composite=1.0 — 🔴 Stub*
-*Last improved: v0.2 — placeholder only*
+*Score: S=?, Q=?, Composite=? — 🟡 Draft — design-time, unvalidated*
+*Last improved: v0.5 — initial full draft*
 
-> ⚠️ This section is not yet written. Agents must not rely on it for guidance.
-> Planned content: full stage definitions with agent-executable entry and exit criteria per stage.
+This section defines the eight implementation stages used in §4. For each stage:
+entry criteria are conditions that must all be true before the stage begins
+(Definition of Ready); exit criteria are conditions that must all be true before
+the stage ends (Definition of Done). Both are binary checklists — no judgement
+calls. A gate type of **hard** means failing the gate triggers escalation (§3.8)
+and the agent stops. A gate type of **soft** means failing the gate is documented
+as a known assumption and the agent continues, flagging it in the PR description.
+
+No stage may be skipped or reordered. If a later stage reveals new information
+that invalidates a completed stage, the agent returns to the earliest invalidated
+stage within the current branch and works forward again. Returning further back
+than Stage 3 is not a self-correction — it means the brief or evidence summary
+was broken. That is a §3.8 escalation, not a planning revision.
+
+---
+
+### Stage 1 — Recon
+
+**Purpose:** Establish a verified factual baseline before any decision is made.
+
+**Entry criteria (Definition of Ready)**
+- [ ] A complete task brief exists following the §3.1 template
+- [ ] The brief contains at least one verifiable success criterion
+- [ ] The agent is on a fresh branch off the latest `main`
+
+**Exit criteria (Definition of Done)**
+- [ ] Every file listed in the brief's References section has been read in full
+- [ ] Every module that will be created or modified has been identified and read
+- [ ] Every test file covering those modules has been read
+- [ ] `pytest -q` exits 0 on `main` before any changes have been made
+- [ ] No open branch addresses the same area of the codebase
+- [ ] The brief does not contradict any `Accepted` ADR
+
+**Gate type:** Hard on all exit criteria. If `pytest -q` fails on `main` before
+any changes, stop immediately — this is a §3.8 escalation condition. If the brief
+contradicts an accepted ADR, stop and escalate before writing a single line.
+
+**Deliverables:** None — this stage produces no files.
+
+**Common failure modes**
+- Reading only the files directly mentioned in the brief and skipping transitive
+  dependencies (modules that import from the affected files)
+- Assuming `pytest` is passing without running it
+- Skipping this stage when the task feels familiar
+
+---
+
+### Stage 2 — Evidence Summary
+
+**Purpose:** Produce a written, auditable record of what was learned in Stage 1
+and what assumptions are being made before implementation begins.
+
+**Entry criteria (Definition of Ready)**
+- [ ] Stage 1 exit criteria are all satisfied
+
+**Exit criteria (Definition of Done)**
+- [ ] An Evidence Summary has been written using the format in §3.4.2
+- [ ] Every confirmed fact cites the specific file and line that confirmed it
+- [ ] Every assumption is named and marked as an assumption, not a fact
+- [ ] Every unknown is named; any unknown that affects correctness triggers
+      escalation rather than an assumption
+- [ ] No prohibited behaviour from §3.4.3 is present in the summary
+
+**Gate type:** Hard. An Evidence Summary with unresolved unknowns that affect
+correctness is not a complete Evidence Summary. Escalate per §3.8 before
+proceeding. Soft unknowns (e.g. formatting preferences with no correctness
+impact) may be documented as assumptions.
+
+**Deliverables:** Evidence Summary (written in the PR description or as a
+comment on the branch — not a committed file).
+
+**Common failure modes**
+- Writing the Evidence Summary after implementation rather than before
+- Stating library API behaviour from training memory rather than reading the
+  installed package or its documentation
+- Treating unresolved unknowns as soft when they affect output correctness
+
+---
+
+### Stage 3 — Implementation Plan
+
+**Purpose:** State what will be built, in what order, before writing any code.
+This makes the plan reviewable and catches contradictions early.
+
+**Entry criteria (Definition of Ready)**
+- [ ] Stage 2 exit criteria are all satisfied (Evidence Summary exists and is
+      complete)
+
+**Exit criteria (Definition of Done)**
+- [ ] A step-by-step implementation plan has been stated, naming every file that
+      will be created or modified and what change will be made to each
+- [ ] The plan does not contradict the brief, any `Accepted` ADR, or `DESIGN.md`
+- [ ] Any ADRs required for decisions in the plan are identified and drafted as
+      `Proposed` before code is written (see §3.7.5)
+- [ ] The plan does not exceed three proposed ADRs — if more are needed, escalate
+      per §3.8 before proceeding
+- [ ] The plan fits within the brief's Scope-In and does not touch anything in
+      Scope-Out
+
+**Gate type:** Hard on contradictions with `Accepted` ADRs or `DESIGN.md`.
+Soft on plan completeness — if a step is uncertain, it is documented as
+uncertain rather than omitted.
+
+**Returning to this stage from Stage 4:**
+If Stage 4 reveals that the implementation plan cannot be executed as written,
+the agent stops coding immediately and returns to Stage 3. The revised plan is
+written into the PR description and any affected ADRs are updated before
+implementation resumes. Returning further back than Stage 3 within a task is
+not a self-correction — it means the brief or evidence summary was broken.
+That is a §3.8 escalation, not a planning revision.
+
+**Deliverables:** Implementation plan (stated in the PR description or as a
+comment — not a committed file). Proposed ADRs as files in `docs/decisions/`.
+
+**Common failure modes**
+- Skipping this stage and going directly to code
+- Writing a plan that describes intent ("improve the auth flow") rather than
+  specific file-level changes ("modify `_fetch_events_once` in
+  `magister_browser.py` to remove DPAPI calls and add three-field login")
+- Identifying ADR-worthy decisions mid-implementation instead of before
+
+---
+
+### Stage 4 — Implementation
+
+**Purpose:** Write the code, in small atomic increments, each verifiable before
+the next begins.
+
+**Entry criteria (Definition of Ready)**
+- [ ] Stage 3 exit criteria are all satisfied
+- [ ] All planned ADRs have been drafted as `Proposed`
+
+**Exit criteria (Definition of Done)**
+- [ ] All files named in the implementation plan have been created or modified
+- [ ] Every new public class and method has a docstring
+- [ ] No secret, credential, or token appears in any committed file
+- [ ] All commits are atomic and follow the message format in §3.3.1
+- [ ] No `# noqa` suppression has been added without explicit instruction
+- [ ] The code compiles and imports without error
+
+**Gate type:** Hard on secrets in committed files — stop immediately and escalate
+(§3.8). Hard on code that does not compile or import. Soft on docstring
+completeness — flag missing docstrings in the PR description.
+
+**Deliverables:** All implementation files committed on the feature branch.
+
+**Implementation loop (within Stage 4):**
+Stage 4 is not a single pass. The agent works in the smallest meaningful
+increments:
+
+1. Implement the smallest independently testable unit (a function, a class, a
+   config change)
+2. Run `pytest -q` and `ruff check .` — fix any failures before continuing
+3. Commit with an atomic commit message
+4. Return to step 1 for the next unit
+
+This loop repeats until all planned changes are implemented. An agent that
+implements everything and then runs tests for the first time is not following
+this stage correctly.
+
+**If the plan is wrong:**
+If implementation reveals that the Stage 3 plan cannot be executed as written,
+stop coding immediately and return to Stage 3. Do not implement around a
+known-bad plan. Do not return further back than Stage 3 — if the problem lies
+in the evidence summary or the brief itself, escalate per §3.8.
+
+**Hard stop within Stage 4:** If a fix for a failing test has been attempted
+more than twice and tests are still failing, stop and escalate (§3.8). Do not
+delete or modify tests to make them pass.
+
+**Common failure modes**
+- Implementing all changes in one large commit rather than incrementally
+- Running tests only at the end of Stage 4 rather than after each unit
+- Modifying test files to remove assertions rather than fixing the implementation
+- Expanding scope beyond the implementation plan without returning to Stage 3
+
+---
+
+### Stage 5 — Validation
+
+**Purpose:** Confirm that the complete implementation satisfies every success
+criterion in the brief, with no regressions.
+
+**Entry criteria (Definition of Ready)**
+- [ ] Stage 4 exit criteria are all satisfied
+- [ ] All implementation files are committed
+
+**Exit criteria (Definition of Done)**
+- [ ] `pytest -q` exits 0
+- [ ] `ruff check .` produces no errors
+- [ ] `ruff format --check .` produces no diff
+- [ ] GitHub Actions is green on the feature branch
+- [ ] Every success criterion in the brief can be checked against a specific test
+      or observable output — criteria that cannot be verified without human
+      judgment are flagged in the PR description
+- [ ] No existing test has been deleted or weakened to achieve the above
+
+**Gate type:** Hard on all exit criteria. No PR may be opened until this stage
+is fully satisfied. A green CI run is mandatory — the agent does not proceed to
+Stage 6 while CI is red.
+
+**Deliverables:** None — this stage produces no new files.
+
+**Common failure modes**
+- Opening the PR before CI has run and confirmed green
+- Treating a success criterion as "verified" when it actually requires a human
+  to observe runtime behaviour (e.g. "browser opens and logs in") — these must
+  be flagged, not silently omitted
+- Counting a test that was written to pass trivially as coverage for a success
+  criterion
+
+---
+
+### Stage 6 — Documentation
+
+**Purpose:** Ensure all documentation reflects the state of the implementation.
+
+**Entry criteria (Definition of Ready)**
+- [ ] Stage 5 exit criteria are all satisfied
+
+**Exit criteria (Definition of Done)**
+- [ ] `README.md` is updated if public-facing behaviour, setup steps, or
+      configuration changed
+- [ ] `DESIGN.md` is updated if architecture boundaries or deployment model
+      changed
+- [ ] `CLAUDE.md` is updated if new ADRs were added — each ADR is referenced
+      under the relevant codebase area
+- [ ] All proposed ADRs exist in `docs/decisions/` with status `Proposed`
+- [ ] `docs/operations/` is updated if operational procedures changed (setup,
+      recovery, runbooks)
+- [ ] No document update contradicts the code as implemented
+
+**Gate type:** Soft. If a documentation update is genuinely not required
+(no public-facing change, no ADR, no operational change), the exit criterion
+is satisfied by noting "no documentation update required" with a brief
+justification in the PR description. This is not a reason to skip the check.
+
+**Deliverables:** Updated documentation files committed on the feature branch.
+
+**Common failure modes**
+- Marking documentation as "no change required" when `CLAUDE.md` references
+  an area that was modified
+- Forgetting to add new ADRs to the `CLAUDE.md` index
+- Writing documentation that describes the intended design rather than what
+  was actually implemented
+
+---
+
+### Stage 7 — Delivery
+
+**Purpose:** Open the PR and hand the branch to the owner for review.
+
+**Entry criteria (Definition of Ready)**
+- [ ] Stages 1–6 exit criteria are all satisfied
+- [ ] GitHub Actions is green on the feature branch
+
+**Exit criteria (Definition of Done)**
+- [ ] PR is opened against `main` with a description that states: what changed,
+      why it changed (reference to the brief), how it was tested, risks or open
+      questions, and a list of all proposed ADRs
+- [ ] The PR description explicitly confirms that `pytest -q`, `ruff check .`,
+      and `ruff format --check .` all passed
+- [ ] All success criteria from the brief are addressed in the PR description —
+      either confirmed satisfied or flagged as requiring human verification
+- [ ] The agent has not merged the PR
+
+**Gate type:** Hard on CI green before opening the PR. Soft on PR description
+completeness — a missing section in the description is flagged in a follow-up
+comment, not a reason to delay the PR past the CI gate.
+
+**Deliverables:** Open PR against `main`.
+
+**Branch handoff (mandatory after PR is opened):**
+Once the PR is open, the agent must not push any further commits to the branch
+until the owner either merges or explicitly returns the branch (§3.3.2).
+The branch belongs to the owner from the moment the PR is opened.
+
+**Common failure modes**
+- Opening the PR while CI is still running
+- Pushing a "fix" commit after the PR is open without waiting for the owner
+  to signal return of the branch
+- Omitting the ADR list from the PR description
+
+---
+
+### Stage 8 — Improvement
+
+**Purpose:** Capture what was learned and propose playbook improvements before
+the task is considered complete.
+
+**Entry criteria (Definition of Ready)**
+- [ ] The PR from Stage 7 is open (it does not need to be merged)
+
+**Exit criteria (Definition of Done)**
+- [ ] A `PLAYBOOK_LOG.md` entry exists for this task run, following the format
+      in §3.9.3
+- [ ] Every section used during this task has been self-scored
+- [ ] Every gap identified has a proposed improvement written as actual
+      replacement text, not a description of what should change
+- [ ] An improvement PR is open or ready to open, titled
+      `docs: playbook improvement after <task-name>`
+- [ ] The improvement PR contains no implementation code
+
+**Gate type:** Soft. Stage 8 does not block the task PR from being reviewed or
+merged. It does make the task incomplete until the improvement PR exists. A task
+with no improvement entry is considered partially delivered.
+
+**Deliverables:** Updated `PLAYBOOK_LOG.md`. Improvement PR.
+
+**Common failure modes**
+- Skipping Stage 8 because the task is "done"
+- Writing a log entry that says "no gaps found" without citing specific evidence
+  that each section worked as expected
+- Bundling the improvement PR with the task PR
+
+---
+
+### Stage summary table
+
+| Stage | Name | Gate type | Hard stop condition |
+|---|---|---|---|
+| 1 | Recon | Hard | Tests failing on `main`; brief contradicts ADR |
+| 2 | Evidence Summary | Hard | Unknown affects correctness |
+| 3 | Implementation Plan | Hard | Plan contradicts ADR or DESIGN.md |
+| 4 | Implementation | Hard | Secret committed; fix attempted 3+ times |
+| 5 | Validation | Hard | Any check failing; CI red |
+| 6 | Documentation | Soft | — |
+| 7 | Delivery | Hard | CI red when opening PR |
+| 8 | Improvement | Soft | — |
+
+### Known gaps in this section (score basis for design-time draft)
+- No task has been executed against this section — scores will be set after
+  the first task that runs against this lifecycle definition
+- Stage 4's implementation loop defines the pattern but not a maximum increment
+  size — a future revision should tighten this based on task evidence
+- No guidance on how far back to go if a Stage 2 assumption is invalidated
+  mid-Stage 4 but the brief itself is sound — currently treated as escalation,
+  which may be too conservative
 
 ---
 
@@ -841,6 +1177,7 @@ Improvements are submitted as PRs against this document following the same workf
 | 0.2 | — | Added 3.1, 3.3, 3.4, 3.8 full drafts |
 | 0.3 | 2026-03-11 | Added scoring system, §3.9 improvement loop, score table, workflow gates table |
 | 0.5 | 2026-03-12 | Added §3.1 minor-contradiction guidance + worked example ref; §3.3.1 branch name discrepancy rule; §3.4.1 missing dependency file checklist item. Based on gaps from docker-unattended-auth task run. (v0.4 in docs/playbook-v04 branch adds §3.7 ADR documentation, revised §3.9, §3.3.2 branch handoff — should be merged before or together with this.) |
+| 0.6| 2025-03-12 | Added Section 3.5 Implementation Lifecycle|
 
 ---
 
