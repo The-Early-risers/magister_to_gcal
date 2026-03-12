@@ -1,7 +1,7 @@
 # Agent Engineering Playbook
-Version: 0.3  
-Status: Active  
-Owner: Aaron  
+Version: 0.5
+Status: Active
+Owner: Aaron
 
 ---
 
@@ -185,9 +185,26 @@ Every task delegated to an agent must be defined using this template before the 
 - Scope-out is mandatory. If not listed, the agent may implement it.
 - References must be file paths, not descriptions.
 
+### Handling minor contradictions in a brief
+
+If the brief contains a contradiction that can be resolved by reading the clear
+intent of both statements, the agent may resolve it without escalation, provided:
+
+1. The resolution is stated explicitly in the evidence summary
+2. The resolution is documented in the PR description
+3. The contradiction does not involve a security, architectural, or correctness
+   constraint — if it does, escalate per §3.8 regardless
+
+If the intent is not clear from reading both statements together, escalate.
+
+### Worked example
+
+See `tasks/docker-unattended-auth.md` — the first canonical brief written
+against this template.
+
 ### Known gaps in this section (score basis for S=4, Q=4)
 - No guidance yet on how to write briefs for multi-step tasks that span multiple PRs.
-- No example brief provided to anchor agent interpretation.
+- Score will be reassessed after the second task completes against this template.
 
 ---
 
@@ -215,6 +232,16 @@ These are mandatory engineering standards for all agent-generated work. They are
 - Branch naming: `feature/<short-description>` or `fix/<short-description>`.
 - One task = one branch. Unrelated changes must not be combined.
 - Branches must be deleted after the PR is merged.
+
+**Branch name discrepancy**
+
+If `CLAUDE.md` and the actual repository disagree on which branch is protected
+(e.g. CLAUDE.md says `main` but `git branch` shows only `master`), the agent
+must:
+
+1. Use the actual protected branch as the base (verify with `git branch`)
+2. Update `CLAUDE.md` to reflect the correct branch name in the same PR
+3. Note the correction in the PR description
 
 **Commit discipline**
 
@@ -293,6 +320,9 @@ Before writing a single line of implementation code:
 - [ ] Read the existing modules directly affected by this task
 - [ ] Read the tests for those modules
 - [ ] Identify all files that will be created or modified
+- [ ] Verify that all files referenced in the brief exist (e.g. `requirements.txt`,
+  `pyproject.toml`). If a required file is absent, create it by reading all
+  module imports in the codebase and note the creation in the evidence summary.
 
 **Dependency and API verification**
 - [ ] Confirm import paths and method signatures by reading the installed package or its documentation — not from training memory
@@ -573,6 +603,7 @@ Improvements are submitted as PRs against this document following the same workf
 | 0.1 | — | Initial draft — philosophy and structure only |
 | 0.2 | — | Added 3.1, 3.3, 3.4, 3.8 full drafts |
 | 0.3 | 2026-03-11 | Added scoring system, §3.9 improvement loop, score table, workflow gates table |
+| 0.5 | 2026-03-12 | Added §3.1 minor-contradiction guidance + worked example ref; §3.3.1 branch name discrepancy rule; §3.4.1 missing dependency file checklist item. Based on gaps from docker-unattended-auth task run. (v0.4 in docs/playbook-v04 branch adds §3.7 ADR documentation, revised §3.9, §3.3.2 branch handoff — should be merged before or together with this.) |
 
 ---
 
