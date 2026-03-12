@@ -8,6 +8,61 @@ Score changes in PLAYBOOK.md must have a corresponding entry here.
 
 ---
 
+## Run: docker-unattended-auth (task PR)
+Date: 2026-03-12
+Playbook version used: 0.4 (v0.4 content was in docs/playbook-v04; master was at v0.3)
+Agent: Claude (claude-sonnet-4-6)
+Outcome: success
+
+### Summary
+
+Full migration from Windows/DPAPI to Docker with automatic Magister login. All
+22 tests pass, ruff clean, PR opened. Three gaps identified: brief had a
+contradictory ADR count, CLAUDE.md and repo disagreed on protected branch name,
+and requirements.txt was absent. All resolved during the run without escalation.
+
+### Section scores this run
+
+| Section | Score used | Proposed new score | Reason |
+|---|---|---|---|
+| 3.1 | 4.0 | 4.0 | Brief worked well but contained a minor contradiction (max 3 ADRs vs at minimum 4). Resolved by combination. New guidance added in this improvement PR. |
+| 3.3 | 4.5 | 4.5 | All guardrails followed. Minor gap on branch name discrepancy added as new rule. |
+| 3.4 | 4.5 | 4.5 | Checklist worked. Gap on absent requirements.txt added as new checklist item. |
+| 3.7 | 4.0 | 4.0 | ADR workflow followed correctly (v0.4 guidance). Three ADRs produced and flagged in PR. |
+| 3.8 | 4.5 | 4.5 | No escalation needed. One borderline case (ADR contradiction) resolved within brief intent. |
+| 3.9 | 3.5 | 3.5 | Log entry and improvement PR produced as required. No tooling enforcement. |
+
+### Gaps identified
+
+- §3.1: No guidance on minor brief contradictions resolvable by reading intent
+- §3.3.1: No rule for branch name discrepancy between CLAUDE.md and actual repo
+- §3.4.1: No checklist item for absent dependency files (requirements.txt missing from repo)
+
+### Proposed playbook improvements
+
+All three gaps addressed in this improvement PR:
+- §3.1: Added "Handling minor contradictions in a brief" subsection
+- §3.3.1: Added "Branch name discrepancy" rule under Branch discipline
+- §3.4.1: Added checklist item for verifying required files exist
+
+### ADRs produced this run
+
+- ADR-001: Drop DPAPI, use env vars for credentials — planned (combined two brief items)
+- ADR-002: Cron inside container — planned
+- ADR-003: Manual Google OAuth — planned
+
+### Escalations raised
+
+None.
+
+### Notes for owner
+
+- This improvement PR (v0.5) should be merged after `docs/playbook-v04` (v0.4) to
+  avoid a merge conflict on PLAYBOOK.md. Alternatively the two can be squashed together.
+- Score proposals above are for owner ratification — please amend or reject in PR review.
+
+---
+
 ## Run: playbook-bootstrap
 Date: 2026-03-11  
 Playbook version used: 0.3  
