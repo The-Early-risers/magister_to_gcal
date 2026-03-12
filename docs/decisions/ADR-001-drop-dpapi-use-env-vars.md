@@ -1,8 +1,8 @@
 # ADR-001: Drop DPAPI, use environment variables for Magister credentials
 
 Date proposed: 2026-03-11
-Date accepted:
-Status: Proposed
+Date accepted: 2026-03-12
+Status: accepted
 
 ## Context
 
