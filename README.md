@@ -2,40 +2,40 @@
 
 # Magister → Google Calendar Sync
 
-Personal tool to sync a child’s **Magister agenda** into a dedicated **Google Calendar**, safely and reliably.
+Personal tool to sync a child's **Magister agenda** into a dedicated **Google Calendar**, fully automatically.
 
-This project intentionally avoids scraping credentials or bypassing security. It uses a real browser session, securely caches short-lived auth tokens, and degrades gracefully when re-authentication is required.
+Runs as a Docker container on Proxmox. Syncs at 6am daily with no manual interaction.
 
 ---
 
 ## What this does
 
-* Fetches agenda (appointments/lessons) from **Magister**
-* Maps them into structured calendar events
-* Syncs them into a **dedicated Google Calendar**
-* Updates changed events, creates new ones, deletes removed ones
-* Avoids duplicates
-* Runs unattended most of the time
+- Fetches agenda (appointments/lessons) from **Magister** using headless Playwright
+- Maps them into structured calendar events
+- Syncs them into a **dedicated Google Calendar**
+- Updates changed events, creates new ones, deletes removed ones
+- Avoids duplicates
+- Logs in to Magister automatically when the session expires
 
 ---
 
 ## What this does *not* do
 
-* ❌ Does not store your Magister username or password
-* ❌ Does not bypass SSO / 2FA
-* ❌ Does not attempt “fully automated” login hacks
-* ❌ Does not sync grades, messages, or homework (agenda only)
+- ❌ Does not store credentials in the codebase
+- ❌ Does not bypass SSO / 2FA
+- ❌ Does not sync grades, messages, or homework (agenda only)
+- ❌ Does not support multiple children
 
 ---
 
-## High-level architecture
+## Architecture
 
 ```
 Magister (web app)
    │
-   │  (real browser session via Playwright)
+   │  headless Playwright browser (auto-login on session expiry)
    ▼
-Agenda JSON (afspraken API)
+Magister agenda API (afspraken)
    │
    │  mapping + diffing
    ▼
@@ -44,206 +44,120 @@ Google Calendar (via OAuth)
 
 ---
 
-## Authentication model (important)
+## Authentication
 
 ### Magister
 
-* Uses a **real browser session** (Playwright)
-* Session cookies are stored in `storage_state.json`
-* The short-lived `Authorization` header is:
-
-  * captured once during an interactive run
-  * **encrypted using Windows DPAPI**
-  * stored as `auth_token.bin`
-* Most runs are fully headless
-* If Magister expires the session/token:
-
-  * the tool opens a browser
-  * you log in once
-  * it refreshes the token automatically
-
-**No credentials are stored in plaintext.**
+- Playwright logs in automatically using `MAGISTER_SCHOOL`, `MAGISTER_USERNAME`, `MAGISTER_PASSWORD` from environment variables
+- After login, the session is saved to `storage_state.json` on the Docker volume
+- Subsequent runs reuse the session; login only happens again when it expires
+- No credentials stored in code or committed files
 
 ### Google Calendar
 
-* Uses standard Google OAuth (Desktop app)
-* Credentials file: `credentials.json`
-* OAuth token cached in `token.json`
+- Standard Google OAuth (Desktop app)
+- First-run authorisation is a one-time manual step — see [Setup Guide](docs/operations/setup.md)
+- After that, the refresh token in `token.json` handles renewal automatically
 
 ---
 
-## Project structure (simplified)
+## CI
+
+[![CI](https://github.com/your-username/magister_to_gcal/actions/workflows/ci.yml/badge.svg)](https://github.com/your-username/magister_to_gcal/actions/workflows/ci.yml)
+
+Every PR and push to `master` runs pytest and ruff on ubuntu-latest Python 3.12.
+
+---
+
+## Quick Start (Docker)
+
+See [docs/operations/setup.md](docs/operations/setup.md) for the complete first-run guide. Summary:
+
+```bash
+# 1. Create the data volume (once)
+docker volume create magister_data
+
+# 2. Configure credentials
+cp .env.example .env
+# edit .env with real values
+
+# 3. Complete one-time Google OAuth (requires a local browser)
+pip install -r requirements.txt
+python main.py   # follow the OAuth popup
+
+# 4. Copy token and credentials to the volume
+VOLUME_PATH=$(docker volume inspect magister_data --format '{{ .Mountpoint }}')
+sudo cp token.json credentials.json "$VOLUME_PATH/"
+
+# 5. Start the container
+docker compose up -d
+```
+
+---
+
+## Environment Variables
+
+See `.env.example` for the full list. Required variables:
+
+| Variable | Description |
+|---|---|
+| `MAGISTER_BASE_URL` | School Magister URL, e.g. `https://zaam.magister.net` |
+| `MAGISTER_PERSON_ID` | Child's Magister person ID (integer) |
+| `MAGISTER_SCHOOL` | School name for login autocomplete |
+| `MAGISTER_USERNAME` | Magister username |
+| `MAGISTER_PASSWORD` | Magister password |
+| `GCALENDAR_NAME` | Target Google Calendar name |
+| `DATA_DIR` | Runtime data directory (default `/data` in Docker) |
+
+---
+
+## Project Structure
 
 ```
 .
-├── main.py
-├── DESIGN.md
-├── README.md
-├── magister_to_gcal/
-│   ├── agenda_sources/
-│   │   └── magister_browser.py
-│   ├── calendar_targets/
-│   │   └── google_calendar.py
-│   ├── sync/
-│   │   ├── diff.py
-│   │   └── state.py
-│   ├── config.py
-│   └── models.py
-├── test/
-│   └── ... pytest tests ...
-├── storage_state.json        # browser session (ignored)
-├── auth_token.bin            # encrypted Magister token (ignored)
-├── token.json                # Google OAuth token (ignored)
-└── state.db                  # sync state (ignored)
+├── main.py                     # Entrypoint
+├── Dockerfile
+├── docker-compose.yml
+├── entrypoint.sh               # Exports env vars for cron, starts daemon
+├── .env.example
+├── requirements.txt
+├── DESIGN.md                   # Architecture decisions
+├── docs/
+│   ├── decisions/              # Architecture Decision Records (ADRs)
+│   └── operations/
+│       └── setup.md            # First-run setup guide
+└── magister_to_gcal/
+    ├── agenda_sources/
+    │   └── magister_browser.py # Playwright auth + event fetch
+    ├── calendar_targets/
+    │   └── google_calendar.py  # Google Calendar write
+    ├── sync/
+    │   ├── diff.py             # Idempotent sync logic
+    │   └── state.py            # SQLite UID→event_id mapping
+    └── config.py               # Settings from environment
 ```
 
 ---
 
-## Setup
+## Local Development
 
-### 1. Python
-
-* Python 3.11 or 3.12 recommended
-* Windows environment
-
-### 2. Install dependencies
-
-```powershell
+```bash
 pip install -r requirements.txt
-```
-
-Key dependencies:
-
-* playwright
-* google-api-python-client
-* pywin32
-* pytest (for tests)
-
-### 3. Playwright setup
-
-```powershell
-playwright install
-```
-
-### 4. Google Calendar credentials
-
-* Create a Google Cloud project
-* Enable **Google Calendar API**
-* Create **OAuth Desktop credentials**
-* Download `credentials.json` into project root
-
----
-
-## Configuration
-
-Edit `magister_to_gcal/config.py`:
-
-```python
-GCALENDAR_NAME = "School - Ella (Magister)"
-TIMEZONE = "Europe/Amsterdam"
-```
-
-`person_id` is set in `main.py` (child’s Magister ID).
-
----
-
-## Running the sync
-
-### Normal run (recommended)
-
-```powershell
-python main.py
-```
-
-Behavior:
-
-* Tries headless first
-* If session is valid → no browser, no prompts
-* If session expired → browser opens, you log in once
-
-### First run
-
-Expect:
-
-* Google OAuth browser popup
-* Magister login in Playwright browser
-
-Subsequent runs are usually unattended.
-
----
-
-## When things break (recovery)
-
-### Magister login loop / auth errors
-
-Delete cached auth and rerun:
-
-```powershell
-del auth_token.bin
-del storage_state.json
-python main.py
-```
-
-### Google auth issues
-
-Delete:
-
-```powershell
-del token.json
-python main.py
-```
-
----
-
-## Testing
-
-Unit tests cover:
-
-* sync diff logic (create/update/delete)
-* event hashing
-* Magister item → event mapping
-* SQLite state store
-* DPAPI token caching (mocked)
-
-Run all tests:
-
-```powershell
+playwright install chromium
 pytest -q
 ```
 
-Tests do **not**:
-
-* open browsers
-* hit Magister
-* hit Google APIs
+Tests do **not** open browsers, hit Magister, or call Google APIs. Everything is mocked.
 
 ---
 
-## Design choices (why this way)
+## Troubleshooting
 
-* **Browser-based auth** instead of credential scraping
-  → more robust, safer, future-proof
-* **Encrypted token cache (DPAPI)**
-  → enables headless runs without storing secrets
-* **Idempotent sync + state DB**
-  → no duplicates, safe deletes
-* **Heavy unit testing on logic**
-  → confidence without fragile integration tests
-
----
-
-## Limitations
-
-* Windows-only (because DPAPI)
-* Requires occasional manual login when Magister expires sessions
-* Magister UI/API changes may require small adjustments
+See [docs/operations/setup.md](docs/operations/setup.md) for recovery steps.
 
 ---
 
 ## License / usage
 
 Personal use only.
-You are responsible for complying with Magister and Google terms.
-
----
-
+You are responsible for complying with Magister and Google terms of service.

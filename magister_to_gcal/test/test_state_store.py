@@ -1,5 +1,4 @@
-import pytest
-from magister_to_gcal.sync.state import StateStore, MappingRow
+from magister_to_gcal.sync.state import StateStore
 
 
 def test_upsert_and_get_roundtrip(tmp_db_path):
