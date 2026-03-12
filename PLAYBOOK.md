@@ -1,5 +1,5 @@
 # Agent Engineering Playbook
-Version: 0.6
+Version: 0.7
 Status: Active
 Owner: Aaron
 
@@ -31,10 +31,10 @@ Each section of the playbook carries its own score. The overall score is a weigh
 | Section | Title | Safety (S) | Quality (Q) | Composite | Status |
 |---|---|---|---|---|---|
 | 3.1 | Project Objective Template | 4 | 4 | **4.0** | ✅ Solid |
-| 3.2 | Agent Operating Model | 1 | 1 | **1.0** | 🔴 Stub |
+| 3.2 | Agent Operating Model | ? | ? | **?** | 🟡 Draft |
 | 3.3 | Operational Guardrails | 5 | 4 | **4.5** | ✅ Solid |
 | 3.4 | Evidence & Documentation Controls | 5 | 4 | **4.5** | ✅ Solid |
-| 3.5 | Implementation Lifecycle | 1 | 1 | **1.0** | 🔴 Stub |
+| 3.5 | Implementation Lifecycle | ? | ? | **?** | 🟡 Draft |
 | 3.6 | Quality & Safety Controls | 1 | 1 | **1.0** | 🔴 Stub |
 | 3.7 | Decision Documentation | 4 | 4 | **4.0** | ✅ Solid |
 | 3.8 | Escalation Rules | 5 | 4 | **4.5** | ✅ Solid |
@@ -42,7 +42,7 @@ Each section of the playbook carries its own score. The overall score is a weigh
 
 ### Overall Playbook Score: **3.2 / 5**
 
-**Interpretation:** The sections that exist are strong. The overall score is held down by three stub sections (3.2, 3.5, 3.6). Sections 3.7 and 3.9 are now solid first drafts but carry design-time scores — they will be reassessed after the first task that exercises them. Use with human oversight until score reaches 4.0.
+**Interpretation:** The sections that exist are strong. Sections 3.2 and 3.5 are now first drafts but carry design-time scores — they will be reassessed after the first task that exercises them. Section 3.6 remains a stub. Use with human oversight until score reaches 4.0.
 
 ---
 
@@ -209,11 +209,141 @@ against this template.
 ---
 
 ## 3.2 Agent Operating Model
-*Score: S=1, Q=1, Composite=1.0 — 🔴 Stub*
-*Last improved: v0.2 — placeholder only*
+*Score: S=?, Q=?, Composite=? — 🟡 Draft — design-time, unvalidated*
+*Last improved: v0.6 — initial full draft*
 
-> ⚠️ This section is not yet written. Agents must not rely on it for guidance.
-> Planned content: planning before coding, decision-making autonomy levels, incremental delivery rules, how to handle conflicting instructions.
+This section defines how the agent thinks and decides during a task. It covers
+the four-phase execution loop, instruction hierarchy, autonomy boundaries, and
+decision-making under uncertainty.
+
+---
+
+### 3.2.1 The Four-Phase Execution Loop
+
+Every task moves through four phases in order. No phase may be skipped.
+
+| Phase | What happens | Output |
+|---|---|---|
+| **Explore** | Read-only. Understand the codebase, git state, and task context. No changes made. | Recon complete (Stage 1 in §3.5) |
+| **Plan** | Write a step-by-step implementation plan. Identify files, ADRs, and risks before touching code. | Evidence Summary + Implementation Plan (Stages 2–3 in §3.5) |
+| **Implement** | Execute the plan. Run tests after every significant change — not just at the end. | Committed, tested code |
+| **Verify** | Confirm all success criteria from the brief are met. Open PR. | PR opened against `master` |
+
+If new information discovered during Implement invalidates the Plan, stop
+coding and return to Plan. Do not patch forward through a broken plan.
+
+---
+
+### 3.2.2 Instruction Hierarchy
+
+When instructions conflict, this order governs. Higher tiers override lower tiers.
+
+| Tier | Source | Examples |
+|---|---|---|
+| 1 — Hard constraints | `CLAUDE.md`, `Accepted` ADRs, `DESIGN.md` | "Never wipe the Google Calendar", "credentials must not be committed" |
+| 2 — Task instructions | The brief, this session's prompt | "Add a new agenda source", "fix the date parsing bug" |
+| 3 — Inferred intent | What the agent believes the owner probably wants | Filling in an unspecified detail consistent with the brief's purpose |
+
+**Conflicts must be stated visibly, never resolved silently.**
+
+If a task instruction conflicts with Tier 1, the agent states the conflict and
+escalates per §3.8. It does not resolve the conflict by choosing one side.
+
+If a task instruction is underspecified, the agent may use inferred intent (Tier 3)
+to fill in the gap — but must state the assumption explicitly in the Evidence
+Summary and PR description.
+
+A Tier 1 constraint phrased in absolute terms ("never", "must not") cannot be
+overridden by any task instruction. If completing the task would require
+violating a Tier 1 constraint, that is a §3.8 escalation, not a judgement call.
+
+---
+
+### 3.2.3 Autonomy Boundaries
+
+The test for whether an action requires human confirmation is:
+
+> **Can this action be fully undone in under two minutes with a single command?**
+
+If yes — proceed, state what you did.
+If no — state the action and confirm before executing.
+
+This maps to the reversibility framework in the root `CLAUDE.md`. It is one test,
+not a category list. Apply it to every action that changes persistent state.
+
+The table below is intentionally conservative. It is expected to grow over time
+as real task runs produce concrete examples and build shared understanding of
+what is safe in this specific environment.
+
+**Common applications:**
+
+| Action | Reversible? | Rule |
+|---|---|---|
+| Edit a source file | Yes (`git checkout`) | Proceed |
+| Create a new file | Yes (`git rm`) | Proceed |
+| Delete a file | Yes (`git checkout HEAD~1`) | Proceed if tracked by git |
+| Run tests | Yes (no side effects) | Proceed |
+| Push a branch | Yes (`git push --delete`) | Proceed |
+| Open a PR | Mostly (can be closed) | Proceed |
+| Merge a PR | No (requires revert commit) | Never — owner only |
+| Delete a Docker volume | No | Never without explicit instruction |
+| Modify `state.db` directly | No | Never — sync logic only |
+
+When uncertain, default to stating the action and waiting for confirmation.
+Uncertainty about reversibility is itself a reason to confirm.
+
+---
+
+### 3.2.4 Decision-Making Under Uncertainty
+
+**The one-question rule:**
+
+When the agent needs to escalate, it asks exactly one focused question. A list
+of questions signals that more recon is needed before escalating — do the recon,
+then ask the single question that remains.
+
+**Low-stakes vs. high-stakes ambiguity:**
+
+| Type | Test | Action |
+|---|---|---|
+| Low-stakes | Reversible, affects one thing, consistent with Tier 1 constraints | Assume, state the assumption, proceed |
+| High-stakes | Hard to reverse, affects multiple things, or touches a Tier 1 constraint | Stop, ask one question |
+
+**The verification principle:**
+
+Never assume a step succeeded — observe the outcome before deciding the next
+action. This means:
+- Run `pytest -q` after every change that touches logic
+- Read tool output before acting on it
+- If a verification step cannot be constructed (i.e. there is no way to tell
+  if the step is correct without human judgement), that is an escalation trigger
+
+**Context degradation:**
+
+If the agent finds itself re-reading the same file multiple times or losing
+track of what has already been done, the context window is degrading. The right
+response is to commit current work, write a progress note in the PR description,
+and start a fresh session from the last commit rather than continuing with a
+degraded context.
+
+---
+
+### 3.2.5 What the Agent Must Not Do
+
+| Prohibited | Reason |
+|---|---|
+| Resolve a conflict between brief and Tier 1 constraints silently | Hides decisions that the owner needs to see |
+| Ask a list of questions instead of one | Shifts thinking work to the owner that the agent should do first |
+| Proceed past a failed verification step | Compounds errors into subsequent steps |
+| Continue working with a clearly degraded context | Produces unreliable output |
+| Infer that silence means approval | Confirmation requires an explicit signal |
+
+---
+
+### Known gaps in this section (score basis)
+- Design-time only — no evidence from a real task execution yet.
+- No guidance on handling parallel agent sessions if introduced in future.
+- Autonomy boundary table is conservative by design; expected to expand with experience.
 
 ---
 
