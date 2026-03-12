@@ -2,7 +2,7 @@
 
 Date proposed: 2026-03-11
 Date accepted: 2026-03-12
-Status: accepted
+Status: Accepted
 
 ## Context
 
