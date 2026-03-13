@@ -113,40 +113,38 @@ class MagisterBrowserSource:
             return events
 
     def _is_login_page(self, page: Page) -> bool:
-        """Returns True if the current page shows a Magister login form."""
-        return page.locator("input[type='password']").count() > 0
+        """Returns True if the current page shows a Magister login form.
+
+        The Magister login flow (as of 2026) is hosted on accounts.magister.net
+        and starts with a username-only step — no password field on page 1.
+        Checking for the username field is the reliable signal.
+        """
+        return page.locator("#username").count() > 0
 
     def _login(self, page: Page) -> None:
         """
-        Fills the three-field Magister login form (school, username, password)
-        and submits it.
+        Completes the two-step Magister login flow on accounts.magister.net.
+
+        Step 1: Enter username, click #username_submit.
+        Step 2: Wait for #password to appear, enter password, click #password_submit.
+        Then wait for the redirect back to the Magister app.
 
         Selectors target the Magister login page as of early 2026. If the login
         UI changes, update the selectors below.
         """
-        # School name autocomplete — type the name and wait for the suggestion
-        school_field = page.locator(
-            "input[placeholder*='school' i], "
-            "input[id*='school' i], "
-            "input[name*='school' i], "
-            "[data-id='schoolname']"
-        ).first
-        school_field.fill(self.school)
-        # Allow the autocomplete dropdown to populate
-        page.wait_for_timeout(1500)
-        page.keyboard.press("ArrowDown")
-        page.keyboard.press("Enter")
-        page.wait_for_timeout(500)
+        # Step 1 — username
+        page.locator("#username").fill(self.username)
+        page.locator("#username_submit").click()
 
-        # Username and password fields
-        page.locator("input[name='username'], input[autocomplete='username']").fill(
-            self.username
-        )
-        page.locator("input[type='password']").fill(self.password)
-        page.locator("button[type='submit'], input[type='submit']").click()
+        # Wait for the password field to appear (SPA renders it asynchronously)
+        page.wait_for_selector("#password", timeout=15_000)
 
-        # Wait for navigation to the authenticated app
-        page.wait_for_load_state("networkidle", timeout=30_000)
+        # Step 2 — password
+        page.locator("#password").fill(self.password)
+        page.locator("#password_submit").click()
+
+        # Wait for redirect back to the Magister app
+        page.wait_for_url(f"{self.base_url}/**", timeout=30_000)
 
     def _try_api_call(
         self, url: str, token: str, context_request: object

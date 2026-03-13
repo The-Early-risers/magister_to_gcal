@@ -68,52 +68,44 @@ def _make_mock_playwright(is_login_page: bool = False, token: str = "Bearer tok1
 
 
 class TestIsLoginPage:
-    def test_returns_true_when_password_field_present(self, source):
+    def test_returns_true_when_username_field_present(self, source):
         page = MagicMock()
         page.locator.return_value.count.return_value = 1
         assert source._is_login_page(page) is True
 
-    def test_returns_false_when_no_password_field(self, source):
+    def test_returns_false_when_no_username_field(self, source):
         page = MagicMock()
         page.locator.return_value.count.return_value = 0
         assert source._is_login_page(page) is False
 
 
 class TestLogin:
-    def test_fills_school_username_password_and_submits(self, source):
+    def test_fills_username_and_password_in_two_steps(self, source):
+        """Login fills username, submits, waits for password, fills password, submits."""
         page = MagicMock()
-        # school_field locator returns a mock that tracks fill()
-        school_locator = MagicMock()
         username_locator = MagicMock()
         password_locator = MagicMock()
-        submit_locator = MagicMock()
+        username_submit_locator = MagicMock()
+        password_submit_locator = MagicMock()
 
-        def side_effect(selector):
-            if "school" in selector.lower() or "schoolname" in selector:
-                return MagicMock(first=school_locator)
-            return MagicMock()
-
-        page.locator.side_effect = side_effect
-
-        # Build locator map for username, password, submit
         locator_map = {
-            "input[name='username'], input[autocomplete='username']": username_locator,
-            "input[type='password']": password_locator,
-            "button[type='submit'], input[type='submit']": submit_locator,
+            "#username": username_locator,
+            "#password": password_locator,
+            "#username_submit": username_submit_locator,
+            "#password_submit": password_submit_locator,
         }
-        page.locator.side_effect = lambda sel: locator_map.get(
-            sel, MagicMock(first=school_locator)
-        )
+        page.locator.side_effect = lambda sel: locator_map.get(sel, MagicMock())
 
         source._login(page)
 
-        # Username and password must be filled
         username_locator.fill.assert_called_once_with("testuser")
+        username_submit_locator.click.assert_called_once()
+        page.wait_for_selector.assert_called_once_with("#password", timeout=15_000)
         password_locator.fill.assert_called_once_with("testpass")
-        # Submit must be clicked
-        submit_locator.click.assert_called_once()
-        # Wait for navigation after submit
-        page.wait_for_load_state.assert_called_once_with("networkidle", timeout=30_000)
+        password_submit_locator.click.assert_called_once()
+        page.wait_for_url.assert_called_once_with(
+            f"{source.base_url}/**", timeout=30_000
+        )
 
 
 class TestFetchEvents:
@@ -134,17 +126,18 @@ class TestFetchEvents:
             is_login_page=False
         )
 
-        with patch(
-            "magister_to_gcal.agenda_sources.magister_browser.sync_playwright",
-            return_value=mock_playwright_cm,
+        with (
+            patch(
+                "magister_to_gcal.agenda_sources.magister_browser.sync_playwright",
+                return_value=mock_playwright_cm,
+            ),
+            patch.object(source_with_path, "_login") as mock_login,
         ):
             from datetime import date
 
             events = source_with_path.fetch_events(date(2026, 1, 1), date(2026, 1, 14))
 
-        # _login fills password field — if it was called, the page locator for
-        # password would have been invoked.  We verify session state was loaded.
-        mock_page.locator.assert_any_call("input[type='password']")
+        mock_login.assert_not_called()
         assert events == []
 
     def test_login_triggered_when_login_page_detected(self, source, tmp_path):
