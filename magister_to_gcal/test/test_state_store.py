@@ -56,3 +56,33 @@ def test_list_uids_returns_set(tmp_db_path):
     captured_uids = store.list_uids()
     assert captured_uids == uids
     assert isinstance(captured_uids, set)
+
+
+def test_old_database_gains_event_start_column(tmp_db_path):
+    """A database written by the old version (no event_start) is migrated and still works."""
+    import sqlite3
+
+    with sqlite3.connect(tmp_db_path) as con:
+        con.execute(
+            "CREATE TABLE mapping (uid TEXT PRIMARY KEY, gcal_event_id TEXT NOT NULL,"
+            " last_hash TEXT NOT NULL)"
+        )
+        con.execute("INSERT INTO mapping VALUES ('old-uid', 'gcal-old', 'h')")
+
+    store = StateStore(str(tmp_db_path))
+    StateStore(str(tmp_db_path))  # second open: the migration is idempotent
+
+    assert store.get("old-uid").event_start is None
+    assert store.list_uids_with_starts() == {"old-uid": None}
+
+
+def test_event_start_roundtrip(tmp_db_path, tz):
+    """event_start is stored and read back as the same aware datetime."""
+    from datetime import datetime
+
+    store = StateStore(str(tmp_db_path))
+    start = datetime(2026, 12, 10, 8, 5, tzinfo=tz)
+    store.upsert("uid-1", "gcal-1", "h", event_start=start)
+
+    assert store.get("uid-1").event_start == start
+    assert store.list_uids_with_starts() == {"uid-1": start}

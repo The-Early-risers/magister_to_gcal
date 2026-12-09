@@ -70,7 +70,12 @@ All internal logic operates on this model only.
 - On sync:
   - New UID → create event
   - Existing UID with changed content → update event
-  - Missing UID → delete event
+  - Missing UID → delete event, only when its stored start is inside the fetched window
+    (past events are kept; an event with no stored start is kept)
+- A fetch that returns nothing while events are stored inside the window fails the run and
+  changes nothing.
+- Every run writes a run report (DATA_DIR, optional webhook POST) and exits non-zero on
+  failure.
 - No duplicate events may be created.
 - Sync must be safe to run repeatedly.
 
@@ -90,13 +95,13 @@ All internal logic operates on this model only.
 The system runs as a Docker container on a Proxmox host:
 
 - Image: `python:3.12-slim` with Playwright Chromium installed
-- Scheduler: `cron` inside the container, running at 6am daily (see ADR-002)
+- Scheduler: `cron` inside the container, running at 06:00 in `TIMEZONE` daily (see ADR-002)
 - State persistence: named Docker volume mounted at `/data`
 - Configuration: environment variables loaded from `.env` via `python-dotenv`
 - No display server — Playwright runs fully headless
 
-First-run setup requires a one-time manual Google OAuth step performed locally
-before deploying the container. See `docs/operations/setup.md`.
+Google access is a service account the calendar is shared with (ADR-004); the OAuth path
+with its one-time manual step remains for local use. See `docs/operations/setup.md`.
 
 ---
 
@@ -107,7 +112,8 @@ before deploying the container. See `docs/operations/setup.md`.
 - No editing of events in Google Calendar.
 - No support for multiple children or multiple sources (for now).
 - No attempt to be a reusable library or product.
-- No automatic Google OAuth — the first-run flow requires a browser (see ADR-003).
+- No automatic Google OAuth — the OAuth flow requires a browser (ADR-003); the container
+  uses a service account instead (ADR-004).
 
 ---
 

@@ -1,0 +1,19 @@
+# WHAT:    Files kept out of the Docker build context.
+# WHY:     `COPY . .` in the Dockerfile copied everything, including .env (Magister password),
+#          credentials.json, token.json and state.db when they sit in the checkout, baking
+#          secrets into the image layers. Runtime files belong on the /data volume.
+# ASSUMES: Nothing in the image needs these files at build time.
+# BREAKS:  Nothing: the container reads them from /data.
+.env
+credentials.json
+token.json
+storage_state.json
+state.db
+*.sa.json
+.git
+.venv
+.idea
+__pycache__
+.pytest_cache
+.ruff_cache
+tests/acceptance

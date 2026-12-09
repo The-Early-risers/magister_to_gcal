@@ -1,26 +1,98 @@
+# WHAT:    The Magister agenda source: logs in with Playwright, captures the API token, fetches
+#          the afspraken for a date range and maps each item to an AgendaEvent.
+# WHY:     Magister has no ICS feed (DESIGN.md §2). Mapping lives here so the sync and the
+#          calendar never see a raw Magister dict (DESIGN.md §3). Titles and descriptions read
+#          like a timetable (brief item 5): subject name with a Cancelled/Homework/Test prefix,
+#          plain-text description, no raw JSON dump.
+# ASSUMES: The login selectors match accounts.magister.net as of 2026-03. The afspraken API
+#          returns {"Items": [...]} with the fields named in the brief. Status 4/5 = cancelled;
+#          InfoType 1 = homework, 2-5 = a test (Luca D-08; an assumption, see FAILS below).
+# BREAKS:  main.py and the sync read fetch_events' (events, skipped). Changing the title or
+#          description changes the event hash, so the next run updates every event once.
+
+from __future__ import annotations
+
 import hashlib
-import json
+import html
 import os
+import re
 import time
 from datetime import date, datetime
-from typing import List, Optional
+from html.parser import HTMLParser
+from typing import Optional
 from zoneinfo import ZoneInfo
 
 from playwright.sync_api import Page, sync_playwright
 
 from magister_to_gcal.agenda_sources.base import AgendaEvent
 
+# FAILS: if Magister's code values differ from these, a lesson is shown without its marker;
+# it is never skipped or deleted, because these only choose a title prefix.
+CANCELLED_STATUSES = {4, 5}
+HOMEWORK_INFO_TYPES = {1}
+TEST_INFO_TYPES = {2, 3, 4, 5}
+
+
+class _TextExtractor(HTMLParser):
+    """HTML to plain text: tags dropped, <br> and block ends become line breaks."""
+
+    _BREAKS = {"br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        if tag == "br":
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in self._BREAKS and tag != "br":
+            self.parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+
+def html_to_text(value: str) -> str:
+    """Plain text from Magister's lesson HTML, in the canonical form (Luca D-09).
+
+    Tags removed, entities decoded (&nbsp; becomes a space), <br> and paragraph ends
+    become line breaks, trailing spaces trimmed per line, no run of more than one blank
+    line, and the whole stripped.
+    """
+    parser = _TextExtractor()
+    parser.feed(value)
+    parser.close()
+    text = html.unescape("".join(parser.parts)).replace("\xa0", " ")
+    # DECISION: a leftover "<" or ">" in the text (an unclosed tag the parser kept as data)
+    # is removed too: the description must never carry markup (criterion 11).
+    text = text.replace("<", "").replace(">", "")
+    lines = [line.rstrip() for line in text.splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def _names(value: object, *keys: str) -> list[str]:
+    """Names from a Magister list of dicts ([{"Naam": ...}]); [] for anything else."""
+    if not isinstance(value, list):
+        return []
+    out = []
+    for entry in value:
+        if isinstance(entry, dict):
+            name = next((entry[k] for k in keys if entry.get(k)), None)
+            if name:
+                out.append(str(name))
+        elif entry:
+            out.append(str(entry))
+    return out
+
 
 class MagisterBrowserSource:
-    """
-    Fetches agenda events from Magister using Playwright browser automation.
+    """Fetches agenda events from Magister using Playwright browser automation.
 
     Authentication is fully automatic: if the persisted session
-    (storage_state.json) is missing or expired, the three-field Magister login
+    (storage_state.json) is missing or expired, the two-step Magister login
     form is filled using credentials supplied at construction time.
-
-    NOTE: The CSS selectors in _login() target the Magister login form as of
-    early 2026. If Magister changes their login UI, update the selectors there.
     """
 
     def __init__(
@@ -31,6 +103,7 @@ class MagisterBrowserSource:
         username: str,
         password: str,
         storage_state_path: str = "storage_state.json",
+        timezone: str = "Europe/Amsterdam",
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.person_id = person_id
@@ -38,16 +111,27 @@ class MagisterBrowserSource:
         self.username = username
         self.password = password
         self.storage_state_path = storage_state_path
-        self.timezone = ZoneInfo("Europe/Amsterdam")
+        # DECISION: the timezone comes from TIMEZONE via main.py (brief), not hard-coded.
+        self.timezone = ZoneInfo(timezone)
+        # The captured API token, so main.py can redact it from an error (Luca D-06).
+        self.captured_token: Optional[str] = None
 
-    def fetch_events(self, date_from: date, date_to: date) -> List[AgendaEvent]:
-        """
-        Fetches events for the given date range.
+    def fetch_events(
+        self, date_from: date, date_to: date
+    ) -> tuple[list[AgendaEvent], int]:
+        """Fetch events for the given date range.
 
-        Loads the persisted Playwright session if available. If the session is
-        absent or expired the login form is filled automatically using the
-        credentials provided at construction time. The updated session is saved
-        to storage_state_path after every successful run.
+        Args:
+            date_from: First day of the fetch window (inclusive), local date.
+            date_to: Last day of the fetch window (exclusive), local date.
+                     Corresponds to today + 14 days in normal operation.
+
+        Returns:
+            A tuple of (events, skipped_count) where events is the list of
+            successfully mapped AgendaEvent objects and skipped_count is the
+            number of API items that could not be mapped due to unparsable
+            start or end. Cancelled lessons (Status 4 or 5) are included in
+            events, not skipped.
         """
         api_url = (
             f"{self.base_url}/api/personen/{self.person_id}/afspraken"
@@ -104,13 +188,11 @@ class MagisterBrowserSource:
                     "the login selectors in _login() still match the Magister UI."
                 )
 
-            events = self._try_api_call(api_url, captured["token"], context.request)
-            browser.close()
-
-            if events is None:
-                raise RuntimeError("API call failed even with a fresh token.")
-
-            return events
+            self.captured_token = captured["token"]
+            try:
+                return self._try_api_call(api_url, captured["token"], context.request)
+            finally:
+                browser.close()
 
     def _is_login_page(self, page: Page) -> bool:
         """Returns True if the current page shows a Magister login form.
@@ -132,140 +214,127 @@ class MagisterBrowserSource:
         Selectors target the Magister login page as of early 2026. If the login
         UI changes, update the selectors below.
         """
-        # Step 1 — username
         page.locator("#username").fill(self.username)
         page.locator("#username_submit").click()
-
-        # Wait for the password field to appear (SPA renders it asynchronously)
         page.wait_for_selector("#password", timeout=15_000)
-
-        # Step 2 — password
         page.locator("#password").fill(self.password)
         page.locator("#password_submit").click()
-
-        # Wait for redirect back to the Magister app
         page.wait_for_url(f"{self.base_url}/**", timeout=30_000)
 
     def _try_api_call(
         self, url: str, token: str, context_request: object
-    ) -> Optional[List[AgendaEvent]]:
-        """Makes an authenticated API call and returns parsed AgendaEvent objects."""
+    ) -> tuple[list[AgendaEvent], int]:
+        """Call the afspraken API and map its items.
+
+        POST: (events, skipped). FAILS: raises RuntimeError on a non-2xx answer (an API-level
+        failure, which fails the run); an unmappable item is counted, not raised (Kai K-01).
+        """
         headers = {
             "Authorization": token,
             "Accept": "application/json, text/plain, */*",
             "Referer": f"{self.base_url}/magister/",
         }
         response = context_request.get(url, headers=headers)  # type: ignore[union-attr]
-
         if not response.ok:
-            return None
+            raise RuntimeError(
+                f"Magister API answered {response.status} for the agenda request."
+            )
 
         data = response.json()
         items = data.get("Items", []) if isinstance(data, dict) else data
-        return [
-            ev for item in items if (ev := self._map_item_to_event(item)) is not None
-        ]
+        events: list[AgendaEvent] = []
+        skipped = 0
+        for item in items:
+            ev = self.map_item_to_event(item) if isinstance(item, dict) else None
+            if ev is None:
+                skipped += 1
+            else:
+                events.append(ev)
+        return events, skipped
 
-    def _map_item_to_event(self, item: dict) -> Optional[AgendaEvent]:
+    def map_item_to_event(self, item: dict) -> Optional[AgendaEvent]:
+        """Map a single raw Magister API item to an AgendaEvent.
+
+        This is a public test seam (ADR-001). Called by fetch_events for each
+        item in the API response.
+
+        Args:
+            item: A single dict from the Magister afspraken API Items array.
+                  Expected fields: Id, Start (UTC ISO-8601 ending in Z), Einde,
+                  Vakken (list of {Naam}), Docenten (list of {Naam}),
+                  Lokalen (list of {Naam}), Status (int), InfoType (int),
+                  Inhoud (HTML string or None), Omschrijving (string).
+
+        Returns:
+            An AgendaEvent with:
+            - uid: str(item['Id'])
+            - title: subject name with Cancelled/Homework/Test prefix as
+              applicable (see ADR-005 prefix rules)
+            - start/end: converted from UTC to TIMEZONE
+            - description: plain text (subject, teachers, room, then Inhoud
+              as text with HTML stripped)
+            Returns None when Start or Einde cannot be parsed; the caller
+            increments the skipped counter.
         """
-        Maps a raw Magister API item to an AgendaEvent object with a rich
-        description.
-        """
-        # 1. Determine UID
-        uid = str(item.get("Id") or item.get("AfspraakId"))
-        if not uid or uid == "None":
-            raw_id = f"{item.get('Start')}{item.get('Einde')}{item.get('Omschrijving')}"
-            uid = hashlib.md5(raw_id.encode()).hexdigest()
+        # PRE: self.timezone is set; nothing else on self is read (tests build the source
+        # without __init__).
+        start = self._parse_dt(item.get("Start"))
+        end = self._parse_dt(item.get("Einde"))
+        if start is None or end is None:
+            return None
 
-        # 2. Determine Title (best short label)
-        title = "Afspraak"
-        for key in ["Omschrijving", "Titel", "Vakken", "Vak"]:
-            val = item.get(key)
-            if val:
-                if isinstance(val, list):
-                    names = [str(i.get("Naam", i)) for i in val if i]
-                    title = ", ".join(names) if names else str(val)
-                else:
-                    title = str(val)
-                break
+        uid = item.get("Id")
+        if uid in (None, ""):
+            # FAILS: no Id: a content hash stands in, so an edit to the lesson reads as a
+            # delete and a create. Kept from the old mapping; Magister items carry an Id.
+            raw = f"{item.get('Start')}{item.get('Einde')}{item.get('Omschrijving')}"
+            uid = hashlib.md5(raw.encode()).hexdigest()
 
-        # 3. Parse datetimes
-        start = None
-        for key in ["Start", "Begin", "Van", "StartDatumTijd", "BeginDatumTijd"]:
-            if item.get(key):
-                start = self._parse_dt(item[key])
-                break
+        subjects = _names(item.get("Vakken"), "Naam")
+        subject = (
+            subjects[0] if subjects else str(item.get("Omschrijving") or "").strip()
+        )
+        subject = subject or "Lesson"
 
-        end = None
-        for key in ["Einde", "Eind", "Tot", "EindDatumTijd", "EindeDatumTijd"]:
-            if item.get(key):
-                end = self._parse_dt(item[key])
-                break
+        prefix = ""
+        if item.get("Status") in CANCELLED_STATUSES:
+            prefix += "Cancelled: "
+        if item.get("InfoType") in HOMEWORK_INFO_TYPES:
+            prefix += "Homework: "
+        elif item.get("InfoType") in TEST_INFO_TYPES:
+            prefix += "Test: "
 
-        if not start or not end:
-            raise RuntimeError(f"Could not determine start/end for item: {item}")
+        teachers = _names(item.get("Docenten"), "Naam", "Docentcode")
+        rooms = _names(item.get("Lokalen"), "Naam")
+        room = ", ".join(rooms) if rooms else str(item.get("Lokatie") or "").strip()
 
-        # 4. Extract rich metadata for description
-        location = item.get("Lokatie") or item.get("Locatie") or item.get("Lokaal")
-
-        def get_names(key: str) -> Optional[str]:
-            val = item.get(key)
-            if not val:
-                return None
-            if isinstance(val, list):
-                return ", ".join(
-                    str(i.get("Naam") or i.get("Docentcode") or i) for i in val
-                )
-            return str(val)
-
-        teachers = get_names("Docenten")
-        groups = get_names("Groepen")
-        subjects = get_names("Vakken")
-
-        # 5. Build multi-line description
-        desc_parts = []
-        header = f"{subjects or 'Les'} | {teachers or '?'}"
-        if groups:
-            header += f" | {groups}"
-        if location:
-            header += f" | {location}"
-        desc_parts.append(header)
-        desc_parts.append("-" * len(header))
-
-        content = item.get("Inhoud") or item.get("Aantekening") or item.get("Notitie")
+        lines = [subject]
+        if teachers:
+            lines.append(", ".join(teachers))
+        if room:
+            lines.append(room)
+        content = html_to_text(item["Inhoud"]) if item.get("Inhoud") else ""
+        description = "\n".join(lines)
         if content:
-            desc_parts.append(f"\n{content}")
-
-        clean_item = {
-            k: v for k, v in item.items() if not isinstance(v, str) or len(v) < 1000
-        }
-        desc_parts.append("\n---\nFull Data:")
-        desc_parts.append(json.dumps(clean_item, indent=2, ensure_ascii=False))
+            description += "\n\n" + content
 
         return AgendaEvent(
-            uid=uid,
-            title=title,
+            uid=str(uid),
+            title=prefix + subject,
             start=start,
             end=end,
-            location=str(location) if location else None,
-            description="\n".join(desc_parts),
+            location=room or None,
+            description=description.strip(),
         )
 
-    def _parse_dt(self, value: str) -> Optional[datetime]:
-        """
-        Parses an ISO datetime string into a timezone-aware datetime in
-        Europe/Amsterdam.
-        """
-        if not value:
+    def _parse_dt(self, value: object) -> Optional[datetime]:
+        """An ISO-8601 string as an aware datetime in self.timezone; None if unparsable."""
+        if not isinstance(value, str) or not value:
             return None
         try:
             dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=self.timezone)
-            else:
-                dt = dt.astimezone(self.timezone)
-
-            return dt
-        except (ValueError, TypeError):
+        except ValueError:
             return None
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=self.timezone)
+        return dt.astimezone(self.timezone)

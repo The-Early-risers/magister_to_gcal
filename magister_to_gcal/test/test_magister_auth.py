@@ -135,7 +135,9 @@ class TestFetchEvents:
         ):
             from datetime import date
 
-            events = source_with_path.fetch_events(date(2026, 1, 1), date(2026, 1, 14))
+            events, skipped = source_with_path.fetch_events(
+                date(2026, 1, 1), date(2026, 1, 14)
+            )
 
         mock_login.assert_not_called()
         assert events == []
@@ -230,7 +232,7 @@ class TestFetchEvents:
         ):
             from datetime import date
 
-            events = source.fetch_events(date(2026, 1, 1), date(2026, 1, 14))
+            events, skipped = source.fetch_events(date(2026, 1, 1), date(2026, 1, 14))
 
         assert len(events) == 1
         assert events[0].uid == "42"

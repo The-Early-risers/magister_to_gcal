@@ -20,19 +20,21 @@ container on Proxmox with a daily 6am cron schedule.
 magister_to_gcal/
   agenda_sources/   # Fetch + normalise events (source-only, no calendar logic)
   calendar_targets/ # Write to Google Calendar (target-only, no source logic)
-  sync/             # diff.py (idempotent sync) + state.py (SQLite mapping)
+  sync/             # diff.py (idempotent sync) + state.py (SQLite mapping) + report.py (run report)
   test/             # pytest unit tests (no browser, no network)
-  config.py         # Settings dataclass, loaded from .env
-  models.py         # (reserved)
+  cleanup.py        # Duplicate cleanup command (dry run; --apply deletes)
+  config.py         # Settings dataclass + load_settings() (validation)
+tests/acceptance/   # Frozen acceptance tests from the agents pipeline (never edit)
 main.py             # Entrypoint
 Dockerfile          # Container image definition
 docker-compose.yml  # Service definition with volume mount
-entrypoint.sh       # Exports env vars for cron, starts cron daemon
+entrypoint.sh       # Sets the clock to TIMEZONE, exports env vars for cron, starts cron
 .env.example        # Documents all required environment variables
 DESIGN.md           # Architecture decisions — read before changing structure
 docs/
   decisions/        # Architecture Decision Records (ADRs)
-  operations/       # Operational runbooks
+  operations/       # Runbooks: setup.md covers first run, service account, run reports and the
+                    # Home Assistant alerts, duplicate cleanup, upgrade, troubleshooting
 ```
 
 ## ADRs — Relevant by Area
@@ -41,7 +43,8 @@ docs/
 |---|---|---|
 | Magister auth | ADR-001 | Drop DPAPI, use environment variables for credentials |
 | Scheduling | ADR-002 | Cron inside container (not external scheduler) |
-| Google OAuth | ADR-003 | First-run OAuth remains a manual one-time step |
+| Google OAuth | ADR-003 | First-run OAuth remains a manual one-time step (local use) |
+| Google auth | ADR-004 | Service account for the container (Proposed; supersedes ADR-003 there) |
 
 All ADRs are in `docs/decisions/`. Read the relevant ADRs before modifying an
 area they govern.
@@ -88,7 +91,9 @@ docker exec magister_sync tail -f /var/log/cron.log
 ### Sync (local / manual run)
 
 ```bash
-python main.py
+python main.py                            # exit 0/1; writes DATA_DIR/run_report.json
+python -m magister_to_gcal.cleanup        # list duplicate events (dry run)
+python -m magister_to_gcal.cleanup --apply  # delete them (Aaron's call on the real calendar)
 ```
 
 ## Workflow — Agent Rules
@@ -141,7 +146,13 @@ These are non-negotiable. Follow them on every task, no exceptions.
 - Auth flow: load `storage_state.json` → navigate to Magister → auto-login if session expired → save updated session. See `magister_browser.py::fetch_events`.
 - Credentials (`MAGISTER_SCHOOL`, `MAGISTER_USERNAME`, `MAGISTER_PASSWORD`) come from environment variables. See ADR-001.
 - UID matching is the sole key for sync decisions. If a UID changes, the event is treated as deleted + recreated.
-- State lives in `state.db` (SQLite). The mapping table is `uid → gcal_event_id + last_hash`. See `sync/state.py`.
+- State lives in `state.db` (SQLite). The mapping table is `uid → gcal_event_id + last_hash + event_start` (event_start added by a lazy migration on open; NULL for rows written before it, and those are never deleted). See `sync/state.py`.
 - `_event_hash()` in `google_calendar.py` determines whether an update is needed. Changing the hash inputs changes sync behaviour — update tests accordingly.
+- Deletion is limited to the fetched window: a stored event is deleted only if its stored start is inside [today, today+14) in TIMEZONE. Rows without a start (old version) are never deleted. An empty fetch while events are expected in the window raises `EmptyFetchError`. See `sync/diff.py`.
+- Every run ends with `sync/report.py::write_report` (`DATA_DIR/run_report.json`, optional POST to `REPORT_URL`); `main()` returns 1 on failure. Secrets are redacted with `sanitise_error`.
+- `sync/diff.py` calls the target through the `google_calendar` module (not imported names), so tests patch `magister_to_gcal.calendar_targets.google_calendar.*`.
+- Environment variables (full list and meaning in `.env.example` and README): the Magister ones, `GCALENDAR_NAME` (OAuth mode), `GCALENDAR_ID` + `SERVICE_ACCOUNT_KEY_FILE` (service-account mode, set together), optional `REPORT_URL` (webhook for the run report), `TIMEZONE` (event times and the 06:00 cron), `DATA_DIR`.
+- `config.load_settings()` validates (no default `MAGISTER_PERSON_ID`; both or neither of `GCALENDAR_ID`/`SERVICE_ACCOUNT_KEY_FILE`). Importing `config` never exits.
+- `tests/acceptance/` holds frozen tests from the agents pipeline: never edit or reformat them (excluded in `ruff.toml`).
 - `DATA_DIR` env var sets where runtime files (`state.db`, `storage_state.json`, `token.json`, `credentials.json`) are stored. Defaults to `.` for local dev, set to `/data` in Docker.
 - If Magister ever provides an ICS feed, only `agenda_sources/` changes. Sync and target layers are untouched by design.
