@@ -13,9 +13,15 @@ Runs as a Docker container on Proxmox. Syncs at 6am daily with no manual interac
 - Fetches agenda (appointments/lessons) from **Magister** using headless Playwright
 - Maps them into structured calendar events
 - Syncs them into a **dedicated Google Calendar**
-- Updates changed events, creates new ones, deletes removed ones
-- Avoids duplicates
+- Updates changed events, creates new ones, deletes removed ones (only inside the fetched
+  14-day window: past lessons stay)
+- Titles read like a timetable: the subject, marked `Cancelled:`, `Homework:` or `Test:`;
+  cancelled lessons stay visible
+- Refuses an empty fetch that would empty the calendar, and fails the run instead
+- Writes a run report after every run and can POST it to Home Assistant, so a failure is
+  seen the same morning
 - Logs in to Magister automatically when the session expires
+- Google access through a service account, which never expires (ADR-004)
 
 ---
 
@@ -55,9 +61,11 @@ Google Calendar (via OAuth)
 
 ### Google Calendar
 
-- Standard Google OAuth (Desktop app)
-- First-run authorisation is a one-time manual step — see [Setup Guide](docs/operations/setup.md)
-- After that, the refresh token in `token.json` handles renewal automatically
+- Recommended: a service account the calendar is shared with (`GCALENDAR_ID` and
+  `SERVICE_ACCOUNT_KEY_FILE`, ADR-004). No browser step, no expiry.
+- Otherwise standard Google OAuth (Desktop app): a one-time manual step, and refresh tokens
+  expire after 7 days while the OAuth app is in "Testing" status. See the
+  [Setup Guide](docs/operations/setup.md)
 
 ---
 
@@ -102,12 +110,15 @@ See `.env.example` for the full list. Required variables:
 | Variable | Description |
 |---|---|
 | `MAGISTER_BASE_URL` | School Magister URL, e.g. `https://zaam.magister.net` |
-| `MAGISTER_PERSON_ID` | Child's Magister person ID (integer) |
+| `MAGISTER_PERSON_ID` | Child's Magister person ID (integer). Required |
 | `MAGISTER_SCHOOL` | School name for login autocomplete |
 | `MAGISTER_USERNAME` | Magister username |
 | `MAGISTER_PASSWORD` | Magister password |
-| `GCALENDAR_NAME` | Target Google Calendar name |
-| `TIMEZONE` | IANA timezone string, e.g. `Europe/Amsterdam` |
+| `GCALENDAR_NAME` | OAuth mode: target Google Calendar name |
+| `GCALENDAR_ID` | Service-account mode: target calendar id (set with the key file) |
+| `SERVICE_ACCOUNT_KEY_FILE` | Service-account mode: path to the JSON key |
+| `REPORT_URL` | Optional: webhook the run report is POSTed to |
+| `TIMEZONE` | IANA timezone string, e.g. `Europe/Amsterdam`; the sync runs at 06:00 here |
 | `DATA_DIR` | Runtime data directory (default `/data` in Docker) |
 
 ---
@@ -133,9 +144,11 @@ See `.env.example` for the full list. Required variables:
     ├── calendar_targets/
     │   └── google_calendar.py  # Google Calendar write
     ├── sync/
-    │   ├── diff.py             # Idempotent sync logic
+    │   ├── diff.py             # Idempotent sync logic (window-limited deletion)
+    │   ├── report.py           # Run report: DATA_DIR file + optional webhook POST
     │   └── state.py            # SQLite UID→event_id mapping
-    └── config.py               # Settings from environment
+    ├── cleanup.py              # Duplicate cleanup: python -m magister_to_gcal.cleanup
+    └── config.py               # Settings from environment (load_settings)
 ```
 
 ---
