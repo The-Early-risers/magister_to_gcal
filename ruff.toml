@@ -1,0 +1,8 @@
+# WHAT:    ruff settings for this repository.
+# WHY:     tests/acceptance/ holds frozen acceptance tests written by the agents pipeline.
+#          They are hashed by its gate, so they must never be reformatted here, and they were
+#          formatted to the agents repo's line length (100), not this repo's default (88).
+#          Rejected: raising this repo's line length (reformats every file for no gain).
+# ASSUMES: The pipeline's gate lints the frozen tests itself.
+# BREAKS:  CI's `ruff check .` and `ruff format --check .` skip tests/acceptance/.
+extend-exclude = ["tests/acceptance"]
