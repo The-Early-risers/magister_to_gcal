@@ -1,3 +1,8 @@
+# WHAT:    Tests for MagisterBrowserSource's automatic login and session handling.
+# WHY:     The login broke twice when Magister changed its page (2026-03, 2026-12); these pin
+#          the flow against both page versions.
+# ASSUMES: Fully mocked: no browser, no network.
+# BREAKS:  Nothing; tests only.
 """
 Tests for MagisterBrowserSource automatic login flow.
 
@@ -80,32 +85,53 @@ class TestIsLoginPage:
 
 
 class TestLogin:
-    def test_fills_username_and_password_in_two_steps(self, source):
-        """Login fills username, submits, waits for password, fills password, submits."""
+    """_login against both versions of the Magister login page (mocked page, no browser)."""
+
+    def _page(self, password_visible_at_first):
         page = MagicMock()
-        username_locator = MagicMock()
-        password_locator = MagicMock()
-        username_submit_locator = MagicMock()
-        password_submit_locator = MagicMock()
-
-        locator_map = {
-            "#username": username_locator,
-            "#password": password_locator,
-            "#username_submit": username_submit_locator,
-            "#password_submit": password_submit_locator,
+        locators = {
+            sel: MagicMock(name=sel)
+            for sel in (
+                "#username",
+                "#username_submit",
+                "#password",
+                "#password_submit",
+            )
         }
-        page.locator.side_effect = lambda sel: locator_map.get(sel, MagicMock())
+        page.locator.side_effect = lambda sel: locators[sel]
+        button = MagicMock(name="password button")
+        page.get_by_role.return_value = button
+        locators["#password"].is_visible.return_value = password_visible_at_first
+        return page, locators, button
 
-        source._login(page)
-
-        username_locator.fill.assert_called_once_with("testuser")
-        username_submit_locator.click.assert_called_once()
-        page.wait_for_selector.assert_called_once_with("#password", timeout=15_000)
-        password_locator.fill.assert_called_once_with("testpass")
-        password_submit_locator.click.assert_called_once()
+    def _assert_logged_in(self, source, page, locators):
+        locators["#username"].fill.assert_called_once_with("testuser")
+        locators["#username_submit"].click.assert_called_once()
+        locators["#password"].wait_for.assert_called_once_with(
+            state="visible", timeout=15_000
+        )
+        locators["#password"].fill.assert_called_once_with("testpass")
+        locators["#password_submit"].click.assert_called_once()
         page.wait_for_url.assert_called_once_with(
             f"{source.base_url}/**", timeout=30_000
         )
+
+    def test_passkey_page_clicks_the_password_button(self, source):
+        """2026-12 page: passkey first, the password behind 'Inloggen met wachtwoord'."""
+        page, locators, button = self._page(password_visible_at_first=False)
+        source._login(page)
+        page.get_by_role.assert_called_once_with(
+            "button", name="Inloggen met wachtwoord", exact=True
+        )
+        button.click.assert_called_once()
+        self._assert_logged_in(source, page, locators)
+
+    def test_direct_password_page_still_works(self, source):
+        """Older page: the password field appears straight after the username."""
+        page, locators, button = self._page(password_visible_at_first=True)
+        source._login(page)
+        button.click.assert_not_called()
+        self._assert_logged_in(source, page, locators)
 
 
 class TestFetchEvents:
