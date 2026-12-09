@@ -9,6 +9,7 @@ Tests for MagisterBrowserSource automatic login flow.
 All tests are fully mocked — no browser is opened, no network calls are made.
 """
 
+import itertools
 from datetime import date
 from unittest.mock import MagicMock, patch
 import pytest
@@ -172,29 +173,37 @@ class TestFetchEvents:
         assert events == []
 
     def test_login_triggered_when_login_page_detected(self, source, tmp_path):
-        """When the navigated page is a login page, _login() is called."""
+        """When the navigated page is a login page, _login() is called; the app's first
+        authenticated API call after the login provides the token."""
         mock_playwright_cm, mock_page, mock_context, _ = _make_mock_playwright(
-            is_login_page=True
+            is_login_page=True, token=""
         )
-
-        # _login needs its own locators
         mock_page.locator.return_value = MagicMock(
             count=MagicMock(return_value=1),
             first=MagicMock(),
         )
+        handlers = {}
+        mock_page.on.side_effect = lambda event, handler: handlers.setdefault(
+            event, handler
+        )
+
+        def fake_login(page):
+            request = MagicMock()
+            request.url = "https://dummy.magister.net/api/account"
+            request.headers = {"authorization": "Bearer after-login"}
+            handlers["request"](request)
 
         with (
             patch(
                 "magister_to_gcal.agenda_sources.magister_browser.sync_playwright",
                 return_value=mock_playwright_cm,
             ),
-            patch.object(source, "_login") as mock_login,
+            patch.object(source, "_login", side_effect=fake_login) as mock_login,
         ):
-            from datetime import date
-
             source.fetch_events(date(2026, 1, 1), date(2026, 1, 14))
 
         mock_login.assert_called_once_with(mock_page)
+        assert source.captured_token == "Bearer after-login"
 
     def test_session_saved_after_successful_fetch(self, source, tmp_path):
         """storage_state is saved to disk after a successful fetch."""
@@ -228,8 +237,8 @@ class TestFetchEvents:
             ),
             patch("magister_to_gcal.agenda_sources.magister_browser.time") as mock_time,
         ):
-            # time.time() returns increasing values so the loop exits immediately
-            mock_time.time.side_effect = [0, 100]
+            # time.time() jumps 100 s per call, so every wait loop exits at once
+            mock_time.time.side_effect = itertools.count(0, 100)
 
             from datetime import date
 

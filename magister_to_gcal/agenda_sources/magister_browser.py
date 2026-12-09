@@ -170,7 +170,20 @@ class MagisterBrowserSource:
 
             page.goto(f"{self.base_url}/magister/")
 
-            if self._is_login_page(page):
+            # DECISION: wait for one of the two outcomes instead of checking once. goto()
+            # returns before Magister's redirect to accounts.magister.net has always finished,
+            # so a single check could see neither the login form nor the app, skip the login
+            # and then wait in vain for a token (intermittent, seen live 2026-12-09).
+            # FAILS: after 15 s with neither, falls through; the token wait below then raises.
+            deadline = time.time() + 15
+            while (
+                not captured["token"]
+                and not self._is_login_page(page)
+                and time.time() < deadline
+            ):
+                page.wait_for_timeout(500)
+
+            if not captured["token"] and self._is_login_page(page):
                 self._login(page)
                 # Persist session immediately after login
                 context.storage_state(path=self.storage_state_path)
