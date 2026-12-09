@@ -21,6 +21,8 @@ Runs as a Docker container on Proxmox. Syncs at 6am daily with no manual interac
 - Writes a run report after every run and can POST it to Home Assistant, so a failure is
   seen the same morning
 - Logs in to Magister automatically when the session expires
+- A duplicate cleanup command (`python -m magister_to_gcal.cleanup`, dry run unless
+  `--apply`) removes events that carry the same Magister id
 - Google access through a service account, which never expires (ADR-004)
 
 ---
@@ -167,7 +169,17 @@ Tests do **not** open browsers, hit Magister, or call Google APIs. Everything is
 
 ## Troubleshooting
 
-See [docs/operations/setup.md](docs/operations/setup.md) for recovery steps.
+First look at `DATA_DIR/run_report.json` (the last run's status and error) and the
+container log (`/var/log/cron.log`). [docs/operations/setup.md](docs/operations/setup.md)
+covers recovery, including:
+
+- a failed Magister login or an expired session (storage state),
+- an expired or revoked Google token (move to a service account),
+- a run that failed with `EmptyFetchError` (Magister returned nothing while lessons were
+  expected; nothing was changed),
+- a report that did not reach Home Assistant (the failed POST is in the log; the file is
+  still written),
+- duplicate events (the cleanup command).
 
 ---
 

@@ -206,6 +206,24 @@ client whose consent screen is in **Testing** status gets refresh tokens that ex
 7 days. Either publish it ("In production") or move to a service account. Then delete `token.json` from the volume, run the OAuth flow locally (Step 4
 again), transfer the new file (Step 5), and re-copy it to the volume (Step 6).
 
+### A run failed with EmptyFetchError
+
+Magister returned no lessons while `state.db` holds lessons inside the 14-day window, so
+the run stopped without changing the calendar. Usually a Magister outage or a changed API;
+check the next run. If the schedule really is empty (a holiday longer than two weeks), the
+run fails each day until lessons return; nothing is deleted meanwhile.
+
+### The report did not reach Home Assistant
+
+The file `/data/run_report.json` is written before the POST, and a failed POST is logged
+to `/var/log/cron.log` with the URL. Check `REPORT_URL` and that the webhook automation is
+enabled. The 26-hour staleness alert also fires in this case.
+
+### An event deleted by hand comes back
+
+Expected: the sync recreates a lesson Magister still has. Hide it in Google Calendar
+instead, or let it pass.
+
 ### Storage state invalid
 
 Delete `storage_state.json` from the volume. The next sync will log in

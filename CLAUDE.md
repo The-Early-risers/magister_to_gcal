@@ -33,7 +33,8 @@ entrypoint.sh       # Sets the clock to TIMEZONE, exports env vars for cron, sta
 DESIGN.md           # Architecture decisions — read before changing structure
 docs/
   decisions/        # Architecture Decision Records (ADRs)
-  operations/       # Operational runbooks
+  operations/       # Runbooks: setup.md covers first run, service account, run reports and the
+                    # Home Assistant alerts, duplicate cleanup, upgrade, troubleshooting
 ```
 
 ## ADRs — Relevant by Area
@@ -145,11 +146,12 @@ These are non-negotiable. Follow them on every task, no exceptions.
 - Auth flow: load `storage_state.json` → navigate to Magister → auto-login if session expired → save updated session. See `magister_browser.py::fetch_events`.
 - Credentials (`MAGISTER_SCHOOL`, `MAGISTER_USERNAME`, `MAGISTER_PASSWORD`) come from environment variables. See ADR-001.
 - UID matching is the sole key for sync decisions. If a UID changes, the event is treated as deleted + recreated.
-- State lives in `state.db` (SQLite). The mapping table is `uid → gcal_event_id + last_hash`. See `sync/state.py`.
+- State lives in `state.db` (SQLite). The mapping table is `uid → gcal_event_id + last_hash + event_start` (event_start added by a lazy migration on open; NULL for rows written before it, and those are never deleted). See `sync/state.py`.
 - `_event_hash()` in `google_calendar.py` determines whether an update is needed. Changing the hash inputs changes sync behaviour — update tests accordingly.
 - Deletion is limited to the fetched window: a stored event is deleted only if its stored start is inside [today, today+14) in TIMEZONE. Rows without a start (old version) are never deleted. An empty fetch while events are expected in the window raises `EmptyFetchError`. See `sync/diff.py`.
 - Every run ends with `sync/report.py::write_report` (`DATA_DIR/run_report.json`, optional POST to `REPORT_URL`); `main()` returns 1 on failure. Secrets are redacted with `sanitise_error`.
 - `sync/diff.py` calls the target through the `google_calendar` module (not imported names), so tests patch `magister_to_gcal.calendar_targets.google_calendar.*`.
+- Environment variables (full list and meaning in `.env.example` and README): the Magister ones, `GCALENDAR_NAME` (OAuth mode), `GCALENDAR_ID` + `SERVICE_ACCOUNT_KEY_FILE` (service-account mode, set together), optional `REPORT_URL` (webhook for the run report), `TIMEZONE` (event times and the 06:00 cron), `DATA_DIR`.
 - `config.load_settings()` validates (no default `MAGISTER_PERSON_ID`; both or neither of `GCALENDAR_ID`/`SERVICE_ACCOUNT_KEY_FILE`). Importing `config` never exits.
 - `tests/acceptance/` holds frozen tests from the agents pipeline: never edit or reformat them (excluded in `ruff.toml`).
 - `DATA_DIR` env var sets where runtime files (`state.db`, `storage_state.json`, `token.json`, `credentials.json`) are stored. Defaults to `.` for local dev, set to `/data` in Docker.
