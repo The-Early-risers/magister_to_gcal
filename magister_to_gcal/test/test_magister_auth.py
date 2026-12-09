@@ -9,6 +9,8 @@ Tests for MagisterBrowserSource automatic login flow.
 All tests are fully mocked — no browser is opened, no network calls are made.
 """
 
+import itertools
+from datetime import date
 from unittest.mock import MagicMock, patch
 import pytest
 
@@ -28,7 +30,11 @@ def source():
     )
 
 
-def _make_mock_playwright(is_login_page: bool = False, token: str = "Bearer tok123"):
+def _make_mock_playwright(
+    is_login_page: bool = False,
+    token: str = "Bearer tok123",
+    request_url: str = "https://dummy.magister.net/api/personen/999/afspraken?x=y",
+):
     """
     Returns a (playwright_cm, mock_page, mock_context, mock_browser) tuple
     with enough mocking for fetch_events to complete without a real browser.
@@ -42,9 +48,7 @@ def _make_mock_playwright(is_login_page: bool = False, token: str = "Bearer tok1
         if event == "request" and token:
             # Simulate one matching request event
             fake_request = MagicMock()
-            fake_request.url = (
-                "https://dummy.magister.net/api/personen/999/afspraken?x=y"
-            )
+            fake_request.url = request_url
             fake_request.headers = {"authorization": token}
             handler(fake_request)
 
@@ -169,29 +173,37 @@ class TestFetchEvents:
         assert events == []
 
     def test_login_triggered_when_login_page_detected(self, source, tmp_path):
-        """When the navigated page is a login page, _login() is called."""
+        """When the navigated page is a login page, _login() is called; the app's first
+        authenticated API call after the login provides the token."""
         mock_playwright_cm, mock_page, mock_context, _ = _make_mock_playwright(
-            is_login_page=True
+            is_login_page=True, token=""
         )
-
-        # _login needs its own locators
         mock_page.locator.return_value = MagicMock(
             count=MagicMock(return_value=1),
             first=MagicMock(),
         )
+        handlers = {}
+        mock_page.on.side_effect = lambda event, handler: handlers.setdefault(
+            event, handler
+        )
+
+        def fake_login(page):
+            request = MagicMock()
+            request.url = "https://dummy.magister.net/api/account"
+            request.headers = {"authorization": "Bearer after-login"}
+            handlers["request"](request)
 
         with (
             patch(
                 "magister_to_gcal.agenda_sources.magister_browser.sync_playwright",
                 return_value=mock_playwright_cm,
             ),
-            patch.object(source, "_login") as mock_login,
+            patch.object(source, "_login", side_effect=fake_login) as mock_login,
         ):
-            from datetime import date
-
             source.fetch_events(date(2026, 1, 1), date(2026, 1, 14))
 
         mock_login.assert_called_once_with(mock_page)
+        assert source.captured_token == "Bearer after-login"
 
     def test_session_saved_after_successful_fetch(self, source, tmp_path):
         """storage_state is saved to disk after a successful fetch."""
@@ -225,13 +237,13 @@ class TestFetchEvents:
             ),
             patch("magister_to_gcal.agenda_sources.magister_browser.time") as mock_time,
         ):
-            # time.time() returns increasing values so the loop exits immediately
-            mock_time.time.side_effect = [0, 100]
+            # time.time() jumps 100 s per call, so every wait loop exits at once
+            mock_time.time.side_effect = itertools.count(0, 100)
 
             from datetime import date
 
             with pytest.raises(
-                RuntimeError, match="Could not capture Authorization token"
+                RuntimeError, match="Could not capture an Authorization token"
             ):
                 source.fetch_events(date(2026, 1, 1), date(2026, 1, 14))
 
@@ -263,3 +275,46 @@ class TestFetchEvents:
         assert len(events) == 1
         assert events[0].uid == "42"
         assert events[0].title == "Wiskunde"
+
+
+class TestTokenCapture:
+    """Since 2026-12 the new agenda's afspraken call has no token; others still do."""
+
+    def _fetch(self, source, tmp_path, url):
+        source.storage_state_path = str(tmp_path / "state.json")
+        cm, _, context, _ = _make_mock_playwright(request_url=url)
+        clock = iter(
+            range(0, 10_000, 5)
+        )  # each time.time() call moves 5 s: no real wait
+        with (
+            patch(
+                "magister_to_gcal.agenda_sources.magister_browser.sync_playwright",
+                return_value=cm,
+            ),
+            patch(
+                "magister_to_gcal.agenda_sources.magister_browser.time.time",
+                side_effect=lambda: next(clock),
+            ),
+        ):
+            try:
+                source.fetch_events(date(2026, 1, 5), date(2026, 1, 19))
+            except RuntimeError as exc:
+                return None, str(exc), context
+        return source.captured_token, None, context
+
+    def test_token_from_any_app_api_call_is_used(self, source, tmp_path):
+        token, error, context = self._fetch(
+            source, tmp_path, "https://dummy.magister.net/api/personen/999/kinderen"
+        )
+        assert error is None and token == "Bearer tok123"
+        url = context.request.get.call_args.args[0]
+        assert "/api/personen/999/afspraken?" in url
+        headers = context.request.get.call_args.kwargs["headers"]
+        assert headers["Authorization"] == "Bearer tok123"
+
+    def test_token_from_another_magister_host_is_ignored(self, source, tmp_path):
+        token, error, _ = self._fetch(
+            source, tmp_path, "https://attendance.magister.net/api/v2"
+        )
+        assert token is None
+        assert "Could not capture an Authorization token" in error
