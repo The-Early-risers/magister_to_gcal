@@ -1,4 +1,6 @@
-FROM python:3.12-slim
+# Pinned to Debian 12 (bookworm), as the server already did by hand: python:3.12-slim now
+# means Debian 13, where `playwright install --with-deps` for Playwright 1.50 is not supported.
+FROM python:3.12-slim-bookworm
 
 # Install cron and tzdata (entrypoint.sh sets the system timezone from TIMEZONE, so the
 # 06:00 cron entry fires at 06:00 local time).
