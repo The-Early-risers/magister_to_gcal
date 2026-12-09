@@ -150,6 +150,16 @@ def get_or_create_calendar(
     return created_calendar["id"]
 
 
+def target_calendar_id(settings: object) -> str:
+    """The calendar to write to: GCALENDAR_ID in service-account mode, else found by name.
+
+    PRE: settings came from load_settings(). OAuth mode may create the calendar.
+    """
+    if settings.GCALENDAR_ID:  # type: ignore[attr-defined]
+        return settings.GCALENDAR_ID  # type: ignore[attr-defined]
+    return get_or_create_calendar(settings.GCALENDAR_NAME, settings.TIMEZONE)  # type: ignore[attr-defined]
+
+
 def _event_hash(ev: AgendaEvent) -> str:
     payload = "|".join(
         [
