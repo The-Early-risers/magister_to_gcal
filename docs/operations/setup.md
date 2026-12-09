@@ -213,11 +213,12 @@ the run stopped without changing the calendar. Usually a Magister outage or a ch
 check the next run. If the schedule really is empty (a holiday longer than two weeks), the
 run fails each day until lessons return; nothing is deleted meanwhile.
 
-### The report did not reach Home Assistant
+### Uptime Kuma says "Magister sync" is down
 
-The file `/data/run_report.json` is written before the POST, and a failed POST is logged
-to `/var/log/cron.log` with the URL. Check `REPORT_URL` and that the webhook automation is
-enabled. The 26-hour staleness alert also fires in this case.
+The monitor's message is the run's error, or says the report is missing or older than 3
+hours (today's 06:00 run did not finish or did not report). "No heartbeat" means the push
+script on the host did not run in 26 hours. Check the container is running, then run once
+by hand (below) and `~/bin/magister_push.py --dry-run` on the host.
 
 ### An event deleted by hand comes back
 
@@ -293,14 +294,18 @@ Every run writes `/data/run_report.json`:
 On failure `status` is `"failed"`, `error` says why (the password and tokens are redacted),
 and the process exits 1. With `REPORT_URL` set, the same JSON is POSTed there.
 
-In Home Assistant (changes go through the HA MCP tools and `/ha-automation-validation`):
+**Alerts go through the house's infra monitoring** (Uptime Kuma on docker-02, which alerts
+the phone through Home Assistant with Telegram as a backup). Uptime Kuma monitor **#30
+"Magister sync"** is a Push monitor with a 26-hour heartbeat. At 06:20 a script in
+`aaron`'s crontab on docker-02, `~/bin/magister_push.py`, reads `/data/run_report.json`
+with `docker exec` and pushes up (with the counts) or down (with the error, or because the
+report is missing or more than 3 hours old). No push in 26 hours is also an alert, which
+catches a stopped container or a broken cron.
 
-1. An automation with a **webhook trigger** (local only). Its URL,
-   `http://<ha-host>:8123/api/webhook/<id>`, is `REPORT_URL`. Store the report in a helper
-   (for example the time of the last `ok` run) and notify when `status` is `failed`.
-2. A second automation that notifies when no `ok` report has arrived for **26 hours**. It
-   catches what no report can: a container that is not running, and a configuration error
-   that stops the tool before it can report.
+The push is made from the host because the container's macvlan address cannot reach a
+service on its own host. The script and its notes live in the Home_Automation repo,
+`projects/infrastructure/monitoring/magister-check/` (monitor table in that folder's
+`CLAUDE.md`). `REPORT_URL` is not used in this deployment.
 
 ---
 
@@ -322,8 +327,8 @@ Read the dry run first. Deleted events go to the calendar's trash in Google Cale
 
 1. Before changing anything, keep the old container's log, which says why the sync stopped:
    `docker exec magister_sync tail -n 200 /var/log/cron.log > ~/magister-cron-before.log`
-2. Set up the service account (above) and add `GCALENDAR_ID`, `SERVICE_ACCOUNT_KEY_FILE` and
-   `REPORT_URL` to `.env`. Check `MAGISTER_PERSON_ID` is set: it no longer has a default.
+2. Set up the service account (above) and add `GCALENDAR_ID` and `SERVICE_ACCOUNT_KEY_FILE`
+   to `.env`. Check `MAGISTER_PERSON_ID` is set: it no longer has a default.
 3. `git pull` and `docker compose up -d --build`.
 4. Run once by hand and check the report:
    `docker exec magister_sync python /app/main.py; echo "exit $?"` then
