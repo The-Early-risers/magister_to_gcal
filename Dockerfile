@@ -1,8 +1,10 @@
 FROM python:3.12-slim
 
-# Install cron and system dependencies for Playwright Chromium
+# Install cron and tzdata (entrypoint.sh sets the system timezone from TIMEZONE, so the
+# 06:00 cron entry fires at 06:00 local time).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cron \
+    tzdata \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -20,7 +22,8 @@ COPY . .
 # Create data directory for volume mount
 RUN mkdir -p /data
 
-# Add the cron job (runs at 06:00 daily)
+# Add the cron job: 06:00 daily in the system timezone, which entrypoint.sh sets to TIMEZONE.
+# stdout and stderr both go to the log (a failed report POST is reported on stderr).
 RUN echo "0 6 * * * root /usr/local/bin/python /app/main.py >> /var/log/cron.log 2>&1" \
     > /etc/cron.d/magister-sync \
     && chmod 0644 /etc/cron.d/magister-sync
