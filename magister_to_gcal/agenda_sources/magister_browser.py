@@ -150,13 +150,21 @@ class MagisterBrowserSource:
             page = context.new_page()
 
             captured: dict = {"token": None}
+            api_prefix = f"{self.base_url}/api/"
 
+            # DECISION: take the token from the first call the app makes to its own API, not
+            # only from its afspraken call. Since 2026-12 Magister's new agenda fetches
+            # afspraken without an Authorization header, while its other calls still send
+            # one; the afspraken API itself still accepts that token (probed 2026-12-09:
+            # 200, items returned). Other hosts (attendance., opp., calendar.magister.net)
+            # are ignored: their tokens are for other APIs.
             def handle_request(request: object) -> None:
                 url = getattr(request, "url", "")
-                if "/api/personen/" in url and "/afspraken?" in url:
-                    auth = request.headers.get("authorization")  # type: ignore[union-attr]
-                    if auth:
-                        captured["token"] = auth
+                if captured["token"] or not url.startswith(api_prefix):
+                    return
+                auth = request.headers.get("authorization")  # type: ignore[union-attr]
+                if auth:
+                    captured["token"] = auth
 
             page.on("request", handle_request)
 
@@ -167,16 +175,18 @@ class MagisterBrowserSource:
                 # Persist session immediately after login
                 context.storage_state(path=self.storage_state_path)
 
-            # Navigate to the agenda view to trigger the API request
-            for route in ["/magister/#/agenda", "/magister/#/rooster"]:
-                page.goto(f"{self.base_url}{route}")
-                page.wait_for_timeout(2000)
-                if captured["token"]:
-                    break
-
+            # The app's start page calls the API straight away; give it up to 15 s.
             deadline = time.time() + 15
             while not captured["token"] and time.time() < deadline:
                 page.wait_for_timeout(500)
+
+            # Fallback: visit the agenda views, which call the API too.
+            if not captured["token"]:
+                for route in ["/magister/#/agenda", "/magister/#/rooster"]:
+                    page.goto(f"{self.base_url}{route}")
+                    page.wait_for_timeout(5000)
+                    if captured["token"]:
+                        break
 
             # Always persist the latest session state
             context.storage_state(path=self.storage_state_path)
@@ -184,8 +194,8 @@ class MagisterBrowserSource:
             if not captured["token"]:
                 browser.close()
                 raise RuntimeError(
-                    "Could not capture Authorization token after navigation. "
-                    "Check that MAGISTER_USERNAME/PASSWORD are correct and that "
+                    "Could not capture an Authorization token from the Magister app's API "
+                    "calls. Check that MAGISTER_USERNAME/PASSWORD are correct and that "
                     "the login selectors in _login() still match the Magister UI."
                 )
 
