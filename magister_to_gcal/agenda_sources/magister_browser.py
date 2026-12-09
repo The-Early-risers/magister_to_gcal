@@ -4,7 +4,8 @@
 #          calendar never see a raw Magister dict (DESIGN.md §3). Titles and descriptions read
 #          like a timetable (brief item 5): subject name with a Cancelled/Homework/Test prefix,
 #          plain-text description, no raw JSON dump.
-# ASSUMES: The login selectors match accounts.magister.net as of 2026-03. The afspraken API
+# ASSUMES: The login selectors match accounts.magister.net as of 2026-12 (passkey page with a
+#          'Inloggen met wachtwoord' button; the older direct password page also works). The afspraken API
 #          returns {"Items": [...]} with the fields named in the brief. Status 4/5 = cancelled;
 #          InfoType 1 = homework, 2-5 = a test (Luca D-08; an assumption, see FAILS below).
 # BREAKS:  main.py and the sync read fetch_events' (events, skipped). Changing the title or
@@ -205,19 +206,36 @@ class MagisterBrowserSource:
 
     def _login(self, page: Page) -> None:
         """
-        Completes the two-step Magister login flow on accounts.magister.net.
+        Completes the Magister login flow on accounts.magister.net.
 
         Step 1: Enter username, click #username_submit.
-        Step 2: Wait for #password to appear, enter password, click #password_submit.
-        Then wait for the redirect back to the Magister app.
+        Step 2: Magister shows either the password field (until 2026-12) or a passkey choice
+                with a separate "Inloggen met wachtwoord" button (seen 2026-12-09). Click that
+                button when it is there, then wait for #password.
+        Step 3: Enter password, click #password_submit, wait for the redirect to the app.
 
-        Selectors target the Magister login page as of early 2026. If the login
-        UI changes, update the selectors below.
+        PRE:  page shows the username step (_is_login_page returned True).
+        FAILS: raises playwright TimeoutError if neither the password field nor the button
+               appears within 15 s, or the redirect does not happen within 30 s. main() turns
+               that into a failed run report.
         """
         page.locator("#username").fill(self.username)
         page.locator("#username_submit").click()
-        page.wait_for_selector("#password", timeout=15_000)
-        page.locator("#password").fill(self.password)
+
+        # DECISION: wait for whichever of the two pages appears, rather than always clicking the
+        # button — the old page (password field straight away) keeps working. Role + exact name
+        # because "Inloggen met wachtwoordsleutel" (passkey) also starts with the same words;
+        # a CSS :text-is() selector list did not match on the live page (probe 2026-12-09).
+        password = page.locator("#password")
+        password_button = page.get_by_role(
+            "button", name="Inloggen met wachtwoord", exact=True
+        )
+        password.or_(password_button).first.wait_for(state="visible", timeout=15_000)
+        if not password.is_visible():
+            password_button.click()
+        password.wait_for(state="visible", timeout=15_000)
+
+        password.fill(self.password)
         page.locator("#password_submit").click()
         page.wait_for_url(f"{self.base_url}/**", timeout=30_000)
 
